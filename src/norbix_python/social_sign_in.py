@@ -8,9 +8,12 @@ minutes and works once.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any, NamedTuple
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl
+
+_URL_START = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
 
 
 class SocialSignInStart(NamedTuple):
@@ -63,10 +66,13 @@ def parse_social_sign_in_return(return_url_or_query: str | None) -> SocialSignIn
     fragment is ignored.
     """
     text = (return_url_or_query or "").split("#", 1)[0]
-    if "?" in text:
-        text = text.split("?", 1)[1]
-    elif "://" in text:
-        text = urlsplit(text).query
+    # A URL (scheme:// or a path) has its query after the first "?"; a leading
+    # "?" starts a bare query; anything else is the query itself (it may hold
+    # "://" in a value such as next=https://…).
+    if text.startswith("?"):
+        text = text[1:]
+    elif text.startswith("/") or _URL_START.match(text):
+        text = text.split("?", 1)[1] if "?" in text else ""
     values: dict[str, str] = {}
     for key, value in parse_qsl(text, keep_blank_values=False):
         values.setdefault(key, value)
