@@ -194,11 +194,12 @@ def test_the_hub_only_client_stays_on_the_shared_host() -> None:
     assert transport.last_request["url"].startswith("https://hub.norbix.ai/")
 
 
-def test_the_social_sign_in_link_stays_on_the_shared_host() -> None:
+def test_the_social_sign_in_link_starts_on_the_project_host() -> None:
+    # The gateway runs the start and its callback on the project host; the
+    # shared host's region gate would refuse a project of another region.
     client, _ = _client()
     url = client.api.membership.social_sign_in_url("google")
-    assert url.startswith("https://api.norbix.ai/v3/membership/auth/social/google?")
-    assert f"projectId={VIRGINIA}" in url
+    assert url == f"{VIRGINIA_HOST}v3/membership/auth/social/google?projectId={VIRGINIA}"
 
 
 # -- with a region -----------------------------------------------------------
@@ -253,10 +254,12 @@ def test_region_with_an_id_that_does_not_decode_keeps_the_regional_host() -> Non
     assert transport.last_request["url"].startswith("https://nb-eu-germany.api.norbix.ai/")
 
 
-def test_the_social_sign_in_link_uses_the_regional_shared_host() -> None:
+def test_the_social_sign_in_link_of_a_regional_project_starts_on_its_project_host() -> None:
+    # The case of sup_5mQE: a Frankfurt project. No region label, no header:
+    # the project host's DNS record names the region.
     client, _ = _client(project_id=GERMANY, region="nb-eu-germany")
     url = client.api.membership.social_sign_in_url("google")
-    assert url.startswith("https://nb-eu-germany.api.norbix.ai/")
+    assert url == f"{GERMANY_HOST}v3/membership/auth/social/google?projectId={GERMANY}"
 
 
 # -- another address is used as given ----------------------------------------
@@ -319,7 +322,7 @@ def test_a_regional_norbix_address_written_out_goes_to_the_project_host() -> Non
     assert transport.last_request["url"].startswith(GERMANY_HOST)
     assert transport.last_request["headers"]["norbix-project-id"] == GERMANY
     url = client.api.membership.social_sign_in_url("google")
-    assert url.startswith("https://nb-eu-germany.api.norbix.ai/v3/membership/auth/social/google?")
+    assert url.startswith(f"{GERMANY_HOST}v3/membership/auth/social/google?")
 
 
 def test_custom_api_url_with_the_default_hub_url_only_the_hub_follows_the_region() -> None:
@@ -410,7 +413,7 @@ def test_a_template_is_filled_and_follows_set_scope_hub_stays() -> None:
     assert transport.last_request["headers"]["norbix-project-id"] == GERMANY
 
     url = client.api.membership.social_sign_in_url("google")
-    assert url.startswith("https://api.customer.com/v3/membership/auth/social/google?")
+    assert url.startswith(CUSTOMER_GERMANY + "/v3/membership/auth/social/google?")
 
     client.hub.regions.list()
     assert transport.last_request["url"].startswith("https://hub.customer.com/")
@@ -439,7 +442,7 @@ def test_a_pasted_project_host_follows_the_clients_project() -> None:
     assert transport.last_request is not None
     assert transport.last_request["url"].startswith(CUSTOMER_GERMANY + "/")
     assert client.api.membership.social_sign_in_url("google").startswith(
-        "https://api.customer.com/"
+        CUSTOMER_GERMANY + "/"
     )
 
 
@@ -480,7 +483,7 @@ def test_async_template_follows_the_project() -> None:
         await client.hub.regions.list()
         assert transport.last_request["url"].startswith("https://hub.customer.com/")
         assert client.api.membership.social_sign_in_url("google").startswith(
-            "https://api.customer.com/"
+            CUSTOMER_GERMANY + "/"
         )
 
         await client.login(LoginCredentials(user_name="alice", password="x"))
@@ -521,7 +524,7 @@ def test_async_default_url_project_host_and_shared_hub() -> None:
         assert transport.last_request["url"] == f"{VIRGINIA_HOST}auth"
 
         url = client.api.membership.social_sign_in_url("google")
-        assert url.startswith("https://api.norbix.ai/v3/membership/auth/social/google?")
+        assert url.startswith(f"{VIRGINIA_HOST}v3/membership/auth/social/google?")
         await client.aclose()
 
     asyncio.run(run())

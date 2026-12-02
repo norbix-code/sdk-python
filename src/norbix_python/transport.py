@@ -535,16 +535,14 @@ def _navigation_url(
     into the query (``?projectId=…&env=…``), followed by ``query`` in order;
     ``None`` values are left out. Path values are percent-encoded.
 
-    The link stays on the shared API host, never the project's own one: the
-    gateway's social sign-in callback comes back to the shared host, and its
-    nonce cookie is host-only. A template or a pasted project host loses its
-    label (``https://{projectHostLabel}.api.customer.com`` → ``https://api.customer.com``).
+    The link goes to the same host as the API calls (``_api_call_base_url``):
+    the project's own host wherever the address serves one. The gateway runs
+    the social sign-in start and its callback there (one host, so its
+    host-only cookie comes back). The shared host is one region, and its
+    region gate refuses a project of another region (CM-ERRORS-PROJECTS-040)
+    before the start runs (support case sup_5mQE).
     """
-    base_url = (
-        project_api_base_url(cfg.base_url_api, cfg.project_id).shared
-        if target == "api"
-        else cfg.base_url_hub
-    )
+    base_url = _api_call_base_url(cfg) if target == "api" else cfg.base_url_hub
     version = cfg.api_version if target == "api" else cfg.hub_version
     url, _ = _build_url_and_body(
         base_url=base_url,
