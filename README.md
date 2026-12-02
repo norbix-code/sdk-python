@@ -347,7 +347,7 @@ norbix = NorbixApi(project_id="proj_123", on_session_token=save_token)
 norbix.login(LoginCredentials(user_name="alice@team.io", password="secret", remember_me=True))
 ```
 
-Social sign-in (Google, Apple, Microsoft, GitHub, Facebook, X, Okta) and linking a provider to the signed-in user: `api.membership.social_sign_in_url`, `exchange_social_sign_in_code`, `start_link_identity` and `link_identity`. See [docs/api/membership.md](docs/api/membership.md#social-sign-in-and-link-identity).
+Social sign-in (Google, Apple, Microsoft, GitHub, Facebook, X, Okta) and linking a provider to the signed-in user: `api.membership.begin_social_sign_in` / `complete_social_sign_in` (the server-side pair), `social_sign_in_url`, `exchange_social_sign_in_code`, `start_link_identity` and `link_identity`. See [docs/api/membership.md](docs/api/membership.md#social-sign-in-and-link-identity).
 
 E-mail address verification for e-mail + password users: `api.membership.verify_email_address(token)` and `resend_email_address_verification(email)` (public, no token); a sign-in refused because the address is not verified is told apart with `is_email_not_verified_error(err)` (`EMAIL_NOT_VERIFIED_ERROR_CODE`). See [docs/api/membership.md](docs/api/membership.md#e-mail-address-verification).
 
@@ -490,6 +490,11 @@ An install on its own domain gives its template in `GET /v3/echo` →
 - API calls (data, files, membership, login, notifications, payments, code,
   logs) on norbix.ai use `https://pr-<32 hex>.api.norbix.ai`, with no region
   label, whatever the region setting is.
+- The social sign-in link from `social_sign_in_url(...)` /
+  `begin_social_sign_in(...)` starts on the project host too: the gateway runs
+  the start and its callback there. (Before 2026-12 it was on the shared host,
+  whose region gate refused a project of another region with
+  `CM-ERRORS-PROJECTS-040`.)
 - If your network filters outgoing traffic, allow `*.api.norbix.ai` (or
   `*.api.<your domain>`).
 
@@ -501,8 +506,6 @@ What does not change:
   region is set.
 - A project id that is not a Norbix project id (for example `p1` in a test)
   keeps the shared host (a template loses its label: `https://api.example.com`).
-- The link from `social_sign_in_url(...)` stays on the shared API host (the
-  address without a project label): the sign-in comes back there.
 
 The label and the rule are available as functions:
 

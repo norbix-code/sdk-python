@@ -41,6 +41,8 @@ Access with `norbix.api.membership`.
 | `link_identity` | `POST` | `/{version}/membership/auth/{UserId}/link-identity` | `project` |
 | `exchange_social_sign_in_code` | `POST` | `/{version}/membership/auth/social/{Provider}/exchange` | `unauthenticated` |
 | `social_sign_in_url` | — | builds `GET /{version}/membership/auth/social/{provider}?projectId=…` (a URL, not a call) | — |
+| `begin_social_sign_in` | — | `social_sign_in_url` with a fresh PKCE pair → `SocialSignInStart(url, code_verifier)` (no call) | — |
+| `complete_social_sign_in` | `POST` | reads the return URL; a sign-in code → `exchange_social_sign_in_code` | `unauthenticated` |
 | `change_password` | `POST` | `/{version}/membership/userauth/password/change` | `project` |
 | `request_password_reset` | `POST` | `/{version}/membership/userauth/password/reset/request` | `project` |
 | `confirm_password_reset` | `POST` | `/{version}/membership/userauth/password/reset/confirm` | `project` |
@@ -71,50 +73,131 @@ Access with `norbix.api.membership`.
 Project users can sign in with Google, Apple, Microsoft, GitHub, Facebook, X or
 Okta. The project's enabled providers are in the public config
 (`norbix.api.public.get_public_project_config(...)` → `auth.socialSignIn`:
-`provider`, `displayName`, `startPath`).
+`provider`, `displayName`, `startPath`, `startUrl`, `callbackUrl`).
+
+How it runs: the browser goes to the **start URL** on the project's own API
+host (`https://pr-<32 hex>.api.norbix.ai/v3/membership/auth/social/<provider>?projectId=…`),
+the gateway sends it to the provider, the provider sends it back to the
+gateway's callback, and the gateway sends it to **your return page** with
+`?code=…&provider=…` (or `?error=…`). Your server trades the code for a token
+with one call. The code lasts 2 minutes and works once.
+
+### Web app with a server (Flask, Django, FastAPI)
+
+`begin_social_sign_in` / `complete_social_sign_in` do the whole job with PKCE:
 
 ```python
-m = norbix.api.membership
+from flask import Flask, redirect, request, session
+from norbix_python import Norbix
 
-# 1. PKCE: keep the verifier (memory on a device, the session on a server); only the challenge travels.
-pkce = create_pkce_pair()
-# Send the browser (on a phone: the system browser) here. Not a call: it redirects.
-url = m.social_sign_in_url(
-    "google", return_url="https://app.example.com/oauth/callback", code_challenge=pkce.code_challenge
-)
+app = Flask(__name__)            # app.secret_key set: the session is signed
+norbix = Norbix()                # NORBIX_PROJECT_ID, … from the environment
 
-# 2. The return page gets ?code=…&provider=google (or ?error=…). Trade the code within 2 minutes:
-token = m.exchange_social_sign_in_code("google", code=code, codeVerifier=pkce.code_verifier)
-# token["bearerToken"]: the project JWT (14 days, no refresh token)
+@app.get("/login/<provider>")
+def login(provider: str):
+    start = norbix.api.membership.begin_social_sign_in(
+        provider, return_url="https://app.example.com/oauth/callback"
+    )
+    session["norbix_pkce"] = start.code_verifier      # server-side; never in a URL
+    return redirect(start.url)
 
-# Link another provider to the signed-in user (yourself only):
+@app.get("/oauth/callback")
+def oauth_callback():
+    result = norbix.api.membership.complete_social_sign_in(
+        request.query_string.decode(), session.pop("norbix_pkce", None)
+    )
+    if result.error:
+        return redirect(f"/login?error={result.error}")
+    # result.token: {"bearerToken", "userId", "displayName", "expiresAt", "meta"}
+    # (14 days, no refresh token). Keep it in your own session; call Norbix as
+    # the user with bearer_token=result.token["bearerToken"].
+    session["norbix_token"] = result.token["bearerToken"]
+    return redirect("/")
+```
+
+- `begin_social_sign_in(provider, mode=..., return_url=...)` → `SocialSignInStart(url, code_verifier)`.
+  The URL carries the project id, a non-PROD env, `mode`, `returnUrl` and the PKCE `codeChallenge`. No call.
+- `complete_social_sign_in(return_url_or_query, code_verifier, provider=None)` reads
+  `code`, `provider`, `intent`, `error` from the return URL (or only its query)
+  and gives a `SocialSignInResult` with exactly one of: `token` (signed in),
+  `error` (no call made), or `link_code` (an `intent=link` return; no call made
+  — finish it with `link_identity`, below). No code and no error is
+  `error == "no_code"`. A refused exchange raises `NorbixError` (codes below).
+  `AsyncNorbix` has the same pair (`await ...complete_social_sign_in(...)`).
+- `return_url` must be absolute `https` (`http` only on `localhost`) and its
+  origin must be in the project's allowed origins (CORS) or be the project's
+  hosted Admin Portal. Without it the gateway uses the OAuth mode's **Callback
+  URL** (set per integration in Cloud). A refused `return_url` sends the
+  browser to the mode's failure page with `error=return_url_not_allowed`.
+- Keep the verifier on the server (the session). The start is also tied to the
+  browser by a short `HttpOnly` cookie, so the return must come back in the
+  same browser.
+- The building blocks are still public: `social_sign_in_url(provider, mode=..., return_url=..., code_challenge=...)`,
+  `create_pkce_pair()` (S256) and `exchange_social_sign_in_code(provider, code=..., codeVerifier=...)`.
+  `parse_social_sign_in_return(url)` only reads a return URL.
+- A plain link works too: `startUrl` from the public config plus
+  `&returnUrl=…` (no PKCE). Then call `complete_social_sign_in(query, None)`: a
+  code started without a challenge must be exchanged without a verifier.
+- The exchange sends no credentials, even when the client has a key or a JWT:
+  the gateway refuses an old token on any route, and the exchange is how a
+  user signs in again.
+
+### The redirect URI to register at the provider
+
+Register the gateway's callback, not your return page, in the provider's
+console (Google: "Authorized redirect URIs"; Apple: the Services ID "Return
+URLs", plus the project host under "Domains and Subdomains"):
+
+```
+https://pr-<32 hex>.api.norbix.ai/v3/membership/auth/social/<provider>/callback/<projectId>/<ENV>
+```
+
+One per environment that signs users in (`PROD`, `TEST`, …). Read it, ready to
+copy, from Cloud (each integration), from the Hub
+(`norbix.hub.membership.get_membership_integration(id)` → `item.callbackUrl`)
+or from the public config (`auth.socialSignIn[].callbackUrl`). An environment
+with no integration of its own uses the PROD one, so the PROD OAuth client
+must also register that environment's URI.
+
+### Errors
+
+On the return page (`error=`): `access_denied` (or another provider error),
+`email_in_use`, `invite_only`, `user_blocked`, `state_mismatch` (the return
+came back in another browser, or the cookie was lost),
+`return_url_not_allowed`, `provider_not_available`,
+`integration_not_configured`, `provider_error`, `account_not_ready`,
+`no_users_database`, `sign_in_refused`, `no_code`.
+
+At the start (JSON, the browser shows it): `CM-ERRORS-MEMBERSHIP-050` (the
+mode does not exist), `-052` (`returnUrl` refused and the mode has no failure
+page), `-059` (the challenge is not a 43-character S256).
+
+From the exchange (`NorbixError`): `CM-ERRORS-MEMBERSHIP-051` (code used,
+expired or unknown), `-058` (PKCE: `context.Reason` `verifier_missing`,
+`verifier_wrong` or `challenge_missing`; the code is used up — start again).
+From the link: `-055` (409, the provider account belongs to another user),
+`-056` (403, not yourself).
+
+### Link another provider to the signed-in user
+
+```python
 link_pkce = create_pkce_pair()
 start = m.start_link_identity(
     "usr_…", provider="github", returnUrl="https://app.example.com/settings", codeChallenge=link_pkce.code_challenge
 )
-# send the browser to start["authorizeUrl"]; it comes back with ?intent=link&code=…
-m.link_identity("usr_…", code=link_code, codeVerifier=link_pkce.code_verifier)
+# send the browser to start["authorizeUrl"]; it comes back with ?code=…&provider=github&intent=link
+back = m.complete_social_sign_in(return_url, link_pkce.code_verifier)   # back.link_code, no call
+m.link_identity("usr_…", code=back.link_code, codeVerifier=link_pkce.code_verifier)
 ```
 
-- `social_sign_in_url(provider, mode=..., return_url=..., code_challenge=...)` puts the project id
-  and a non-PROD env in the query, because a navigation sends no headers. The
-  start and the provider callback have no call method.
-- `exchange_social_sign_in_code` sends no credentials, even when the client
-  has a key or a JWT: the gateway refuses an old token on any route, and the
-  exchange is how a user signs in again.
-- `link_identity` now takes `code` (the link code); `provider` /
-  `providerToken` are gone.
-- PKCE (S256) is optional but strongly recommended: `create_pkce_pair()` (from
-  `norbix_python`) gives `code_verifier` and `code_challenge` (32 random
-  bytes, base64url). A code started with a challenge needs its verifier; a
-  verifier for a code started without one is refused too.
-- Refusals: `CM-ERRORS-MEMBERSHIP-051` (code used, expired or unknown), `-055`
-  (409, the provider account belongs to another user), `-056` (403, not
-  yourself), `-058` (PKCE: `context.Reason` `verifier_missing`,
-  `verifier_wrong` or `challenge_missing`; the code is used up — start
-  again), `-059` (the challenge is not a 43-character S256). A refused
-  `returnUrl` sends the browser to the mode's failure page with
-  `error=return_url_not_allowed`.
+`link_identity` takes `code` (the link code); `provider` / `providerToken` are gone.
+
+### Native apps
+
+This SDK is for servers. An iOS, Android, React Native or Flutter app signs in
+with its own Norbix mobile SDK, in the system browser auth session, with an
+OAuth mode whose Callback URL is the app's own URL (`mode=ios`) — not with
+`return_url`, which must be https.
 
 ## E-mail address verification
 
