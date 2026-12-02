@@ -83,8 +83,8 @@ def project_api_base_url(base_url: str, project_id: object) -> ProjectApiBaseUrl
       follows the project's region);
     - any other address is used as given.
 
-    ``shared`` is the same address without a project label (the social sign-in
-    link is built on it). With a project id that is not a Norbix id,
+    ``shared`` is the same address without a project label. API calls and the
+    social sign-in link use ``project``. With a project id that is not a Norbix id,
     ``project`` is ``shared``. Scheme, port and path are kept; no trailing
     slash is added. Never raises.
     """
