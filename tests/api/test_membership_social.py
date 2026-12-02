@@ -264,3 +264,31 @@ def test_parse_decodes_and_ignores_unknown_and_empty_values() -> None:
     assert parse_social_sign_in_return("?code=a%2Bb+c&provider=&x=1&intent=link") == SocialSignInReturn(
         code="a+b c", provider=None, is_link=True, error=None
     )
+
+
+@pytest.mark.parametrize(
+    "back",
+    [
+        "next=https://app.test/x&code=c1&provider=google",
+        "?next=https://app.test/x&code=c1&provider=google",
+        "https://app.test/cb?next=https://app.test/x&code=c1&provider=google",
+        "/cb?next=https%3A%2F%2Fapp.test%2Fx&code=c1&provider=google",
+    ],
+)
+def test_parse_reads_a_query_that_holds_a_url_value(back: str) -> None:
+    assert parse_social_sign_in_return(back) == SocialSignInReturn(
+        code="c1", provider="google", is_link=False, error=None
+    )
+
+
+def test_complete_exchanges_the_code_of_a_bare_query_with_a_url_value() -> None:
+    seen: list[httpx.Request] = []
+    client = Norbix(**ARGS, http_client=httpx.Client(
+        transport=httpx.MockTransport(_recording(seen, {"bearerToken": "a.b.c"}))))
+
+    result = client.api.membership.complete_social_sign_in(
+        "next=https://app.test/x&code=c1&provider=google", VERIFIER
+    )
+
+    assert json.loads(seen[0].content) == {"code": "c1", "codeVerifier": VERIFIER}
+    assert result.signed_in
