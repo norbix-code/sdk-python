@@ -21,6 +21,12 @@ from .project_host import (
     project_api_base_url,
     project_host_label,
 )
+from .social_sign_in import (
+    SocialSignInResult,
+    SocialSignInReturn,
+    SocialSignInStart,
+    parse_social_sign_in_return,
+)
 from .webhooks import (
     AsyncNorbixWebhookReceiver,
     NorbixWebhookReceiver,
@@ -52,10 +58,14 @@ __all__ = [
     "ProjectApiBaseUrl",
     "RateLimitError",
     "ReferenceDisplay",
+    "SocialSignInResult",
+    "SocialSignInReturn",
+    "SocialSignInStart",
     "ValidationError",
     "WorkflowRun",
     "WorkflowRunTimeoutError",
     "parse_function_event",
+    "parse_social_sign_in_return",
     "project_api_base_url",
     "project_host_label",
     "step_output",

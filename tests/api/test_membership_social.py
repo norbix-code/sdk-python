@@ -5,9 +5,18 @@ import json
 from typing import Any
 
 import httpx
+import pytest
 from urllib.parse import parse_qs, urlsplit
 
-from norbix_python import AsyncNorbix, Norbix, create_pkce_pair, pkce_challenge
+from norbix_python import (
+    AsyncNorbix,
+    Norbix,
+    SocialSignInResult,
+    SocialSignInReturn,
+    create_pkce_pair,
+    parse_social_sign_in_return,
+    pkce_challenge,
+)
 
 """The social sign-in start URL: ``client.api.membership.social_sign_in_url``.
 
@@ -114,4 +123,144 @@ def test_url_carries_the_code_challenge_last() -> None:
     assert url == (
         "https://api.test/v3/membership/auth/social/google?projectId=pr_1&mode=app"
         f"&returnUrl=https%3A%2F%2Fapp.test%2Fcb&codeChallenge={challenge}"
+    )
+
+
+# -- the server-side pair: begin_social_sign_in / complete_social_sign_in ----
+
+VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+
+
+def _recording(seen: list[httpx.Request], answer: dict[str, Any]) -> Any:
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=answer)
+
+    return handler
+
+
+def test_begin_gives_the_start_url_with_the_challenge_of_its_verifier() -> None:
+    start = Norbix(**ARGS).api.membership.begin_social_sign_in("google", return_url="https://app.test/cb")
+
+    assert len(start.code_verifier) == 43
+    assert start.url == (
+        "https://api.test/v3/membership/auth/social/google?projectId=pr_1"
+        f"&returnUrl=https%3A%2F%2Fapp.test%2Fcb&codeChallenge={pkce_challenge(start.code_verifier)}"
+    )
+    assert start.code_verifier not in start.url
+
+
+def test_begin_with_a_mode_for_a_native_app() -> None:
+    start = Norbix(**ARGS, env="TEST").api.membership.begin_social_sign_in("apple", mode="ios")
+    assert start.url.startswith(
+        "https://api.test/v3/membership/auth/social/apple?projectId=pr_1&env=TEST&mode=ios&codeChallenge="
+    )
+
+
+def test_complete_exchanges_the_code_of_a_return_url_with_the_verifier() -> None:
+    seen: list[httpx.Request] = []
+    args = {**ARGS, "bearer_token": "old.jwt"}
+    client = Norbix(**args, http_client=httpx.Client(
+        transport=httpx.MockTransport(_recording(seen, {"bearerToken": "a.b.c", "userId": "usr_1"}))))
+
+    result = client.api.membership.complete_social_sign_in(
+        "https://app.example.com/oauth/callback?code=one%2Dtime&provider=google#ignored", VERIFIER
+    )
+
+    assert len(seen) == 1
+    assert seen[0].method == "POST"
+    assert seen[0].url.path == "/v3/membership/auth/social/google/exchange"
+    assert json.loads(seen[0].content) == {"code": "one-time", "codeVerifier": VERIFIER}
+    assert "authorization" not in seen[0].headers
+    assert result == SocialSignInResult(provider="google", token={"bearerToken": "a.b.c", "userId": "usr_1"})
+    assert result.signed_in
+
+
+def test_complete_with_a_bare_query_and_no_verifier_sends_none() -> None:
+    seen: list[httpx.Request] = []
+    client = Norbix(**ARGS, http_client=httpx.Client(
+        transport=httpx.MockTransport(_recording(seen, {"bearerToken": "a.b.c"}))))
+
+    result = client.api.membership.complete_social_sign_in("code=c1&provider=github", None)
+
+    assert json.loads(seen[0].content) == {"code": "c1"}
+    assert result.signed_in
+
+
+def test_complete_uses_the_given_provider_when_the_return_has_none() -> None:
+    seen: list[httpx.Request] = []
+    client = Norbix(**ARGS, http_client=httpx.Client(
+        transport=httpx.MockTransport(_recording(seen, {"bearerToken": "a.b.c"}))))
+
+    result = client.api.membership.complete_social_sign_in("?code=c1", VERIFIER, provider="okta")
+
+    assert seen[0].url.path == "/v3/membership/auth/social/okta/exchange"
+    assert result.provider == "okta"
+
+
+def test_complete_with_no_provider_anywhere_raises_before_a_call() -> None:
+    seen: list[httpx.Request] = []
+    client = Norbix(**ARGS, http_client=httpx.Client(transport=httpx.MockTransport(_recording(seen, {}))))
+
+    with pytest.raises(ValueError):
+        client.api.membership.complete_social_sign_in("?code=c1", VERIFIER)
+    assert seen == []
+
+
+@pytest.mark.parametrize(
+    "back, error",
+    [
+        ("https://app.test/cb?error=state_mismatch", "state_mismatch"),
+        ("?error=access_denied&provider=google", "access_denied"),
+        ("https://app.test/cb?provider=google", "no_code"),
+        ("https://app.test/cb", "no_code"),
+        ("", "no_code"),
+    ],
+)
+def test_complete_returns_the_error_without_a_call(back: str, error: str) -> None:
+    seen: list[httpx.Request] = []
+    client = Norbix(**ARGS, http_client=httpx.Client(transport=httpx.MockTransport(_recording(seen, {}))))
+
+    result = client.api.membership.complete_social_sign_in(back, VERIFIER)
+
+    assert result.error == error
+    assert result.token is None and result.link_code is None and not result.signed_in
+    assert seen == []
+
+
+def test_complete_of_a_link_return_gives_the_link_code_without_a_call() -> None:
+    seen: list[httpx.Request] = []
+    client = Norbix(**ARGS, http_client=httpx.Client(transport=httpx.MockTransport(_recording(seen, {}))))
+
+    result = client.api.membership.complete_social_sign_in(
+        "https://app.test/settings?code=link-code&provider=github&intent=link", VERIFIER
+    )
+
+    assert result == SocialSignInResult(provider="github", link_code="link-code")
+    assert seen == []
+
+
+def test_async_complete_exchanges_the_code() -> None:
+    seen: list[httpx.Request] = []
+
+    async def run() -> SocialSignInResult:
+        client = AsyncNorbix(**ARGS, http_client=httpx.AsyncClient(
+            transport=httpx.MockTransport(_recording(seen, {"bearerToken": "a.b.c"}))))
+        try:
+            start = client.api.membership.begin_social_sign_in("google")
+            assert start.url.startswith("https://api.test/v3/membership/auth/social/google?projectId=pr_1&codeChallenge=")
+            return await client.api.membership.complete_social_sign_in(
+                "?code=c1&provider=google", start.code_verifier
+            )
+        finally:
+            await client.aclose()
+
+    result = asyncio.run(run())
+    assert json.loads(seen[0].content)["code"] == "c1"
+    assert result.token == {"bearerToken": "a.b.c"}
+
+
+def test_parse_decodes_and_ignores_unknown_and_empty_values() -> None:
+    assert parse_social_sign_in_return("?code=a%2Bb+c&provider=&x=1&intent=link") == SocialSignInReturn(
+        code="a+b c", provider=None, is_link=True, error=None
     )

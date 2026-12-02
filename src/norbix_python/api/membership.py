@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..pkce import create_pkce_pair
+from ..social_sign_in import SocialSignInResult, SocialSignInStart, parse_social_sign_in_return
 from ..transport import AsyncTransport, Transport
 
 
@@ -517,6 +519,59 @@ class MembershipModule:
             path_params={"provider": provider},
             query=[("mode", mode), ("returnUrl", return_url), ("codeChallenge", code_challenge)],
         )
+
+    def begin_social_sign_in(
+        self, provider: str, *, mode: str | None = None, return_url: str | None = None
+    ) -> SocialSignInStart:
+        """Starts a social sign-in with PKCE in one step (not a call).
+
+        A fresh verifier and the start URL (``social_sign_in_url``) carrying its
+        challenge. Send the browser to ``url``; keep ``code_verifier`` where the
+        return comes back to (a web server: the user's session; never a URL)
+        and pass it to ``complete_social_sign_in``. ``mode``: the integration's
+        OAuth mode. ``return_url``: the return page, absolute https (http only
+        on localhost) on an allowed origin.
+        """
+        pair = create_pkce_pair()
+        url = self.social_sign_in_url(provider, mode=mode, return_url=return_url, code_challenge=pair.code_challenge)
+        return SocialSignInStart(url, pair.code_verifier)
+
+    def complete_social_sign_in(
+        self,
+        return_url_or_query: str,
+        code_verifier: str | None,
+        *,
+        provider: str | None = None,
+        timeout: float | None = None,
+    ) -> SocialSignInResult:
+        """Finishes a social sign-in on the return page.
+
+        Reads ``code``, ``provider``, ``intent`` and ``error`` from the return
+        URL (or only its query), then: ``error=…`` → ``result.error``, no call;
+        ``intent=link`` → ``result.link_code``, no call (finish it with
+        ``link_identity``); a code → one ``exchange_social_sign_in_code`` (no
+        credentials) → ``result.token``; no code and no error →
+        ``result.error == "no_code"``. ``code_verifier``: from
+        ``begin_social_sign_in``; ``None`` when the start had no challenge.
+        ``provider`` is used only when the return names none. A refused
+        exchange raises ``NorbixError`` (CM-ERRORS-MEMBERSHIP-051: code used,
+        expired or unknown; -058: the verifier does not match).
+        """
+        back = parse_social_sign_in_return(return_url_or_query)
+        name = back.provider or provider or None
+        if back.error is not None:
+            return SocialSignInResult(provider=name, error=back.error)
+        if back.code is None:
+            return SocialSignInResult(provider=name, error="no_code")
+        if back.is_link:
+            return SocialSignInResult(provider=name, link_code=back.code)
+        if name is None:
+            raise ValueError("The return has no provider; pass the provider the sign-in started with.")
+        request: dict[str, Any] = {"code": back.code}
+        if code_verifier:
+            request["codeVerifier"] = code_verifier
+        token = self.exchange_social_sign_in_code(name, timeout=timeout, **request)
+        return SocialSignInResult(provider=name, token=token)
 
     def change_password(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
         """POST /{version}/membership/userauth/password/change"""
@@ -1415,6 +1470,59 @@ class AsyncMembershipModule:
             path_params={"provider": provider},
             query=[("mode", mode), ("returnUrl", return_url), ("codeChallenge", code_challenge)],
         )
+
+    def begin_social_sign_in(
+        self, provider: str, *, mode: str | None = None, return_url: str | None = None
+    ) -> SocialSignInStart:
+        """Starts a social sign-in with PKCE in one step (not a call).
+
+        A fresh verifier and the start URL (``social_sign_in_url``) carrying its
+        challenge. Send the browser to ``url``; keep ``code_verifier`` where the
+        return comes back to (a web server: the user's session; never a URL)
+        and pass it to ``complete_social_sign_in``. ``mode``: the integration's
+        OAuth mode. ``return_url``: the return page, absolute https (http only
+        on localhost) on an allowed origin.
+        """
+        pair = create_pkce_pair()
+        url = self.social_sign_in_url(provider, mode=mode, return_url=return_url, code_challenge=pair.code_challenge)
+        return SocialSignInStart(url, pair.code_verifier)
+
+    async def complete_social_sign_in(
+        self,
+        return_url_or_query: str,
+        code_verifier: str | None,
+        *,
+        provider: str | None = None,
+        timeout: float | None = None,
+    ) -> SocialSignInResult:
+        """Finishes a social sign-in on the return page.
+
+        Reads ``code``, ``provider``, ``intent`` and ``error`` from the return
+        URL (or only its query), then: ``error=…`` → ``result.error``, no call;
+        ``intent=link`` → ``result.link_code``, no call (finish it with
+        ``link_identity``); a code → one ``exchange_social_sign_in_code`` (no
+        credentials) → ``result.token``; no code and no error →
+        ``result.error == "no_code"``. ``code_verifier``: from
+        ``begin_social_sign_in``; ``None`` when the start had no challenge.
+        ``provider`` is used only when the return names none. A refused
+        exchange raises ``NorbixError`` (CM-ERRORS-MEMBERSHIP-051: code used,
+        expired or unknown; -058: the verifier does not match).
+        """
+        back = parse_social_sign_in_return(return_url_or_query)
+        name = back.provider or provider or None
+        if back.error is not None:
+            return SocialSignInResult(provider=name, error=back.error)
+        if back.code is None:
+            return SocialSignInResult(provider=name, error="no_code")
+        if back.is_link:
+            return SocialSignInResult(provider=name, link_code=back.code)
+        if name is None:
+            raise ValueError("The return has no provider; pass the provider the sign-in started with.")
+        request: dict[str, Any] = {"code": back.code}
+        if code_verifier:
+            request["codeVerifier"] = code_verifier
+        token = await self.exchange_social_sign_in_code(name, timeout=timeout, **request)
+        return SocialSignInResult(provider=name, token=token)
 
     async def change_password(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
         """POST /{version}/membership/userauth/password/change"""
