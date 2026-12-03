@@ -1058,8 +1058,9 @@ class NotificationsModule:
     def get_push_devices(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
         """GET /{version}/notifications/push/devices
 
-        Narrow the list with userId, deviceKey (the provider token) or
-        platform (ios, android, chrome, safari, expo).
+        Narrow the list with userId, deviceKey (the provider token),
+        platform (ios, android, chrome, safari, expo) or integrationId (only
+        the devices that push integration can deliver to).
         """
         return self._transport.send(
             target="hub",
@@ -3085,8 +3086,9 @@ class AsyncNotificationsModule:
     async def get_push_devices(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
         """GET /{version}/notifications/push/devices
 
-        Narrow the list with userId, deviceKey (the provider token) or
-        platform (ios, android, chrome, safari, expo).
+        Narrow the list with userId, deviceKey (the provider token),
+        platform (ios, android, chrome, safari, expo) or integrationId (only
+        the devices that push integration can deliver to).
         """
         return await self._transport.send(
             target="hub",

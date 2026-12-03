@@ -1,6 +1,7 @@
-"""The signed-in account user's own profile and phone, and the team list.
+"""The signed-in account user's own profile, phone and e-mail preferences,
+and the team list.
 
-The gateway takes the account from the signed-in session for all three
+The gateway takes the account from the signed-in session for all of them
 (``Hub.Account/Account/Team/GetAll.cs`` and the account/me services), so every
 test here runs on a client WITHOUT ``account_id`` and the call must still go
 out. Sync and async clients are both covered. Nothing leaves the process.
@@ -61,6 +62,30 @@ def test_update_my_account_user_phone_sends_the_phone_in_a_put_body() -> None:
     assert json.loads(seen[0].content) == {"phone": "+37060000000"}
 
 
+PREFERENCES = {"item": {"gettingStartedTips": True, "newsAndOffers": False, "alwaysSent": ["Security"]}}
+
+
+def test_get_my_email_preferences_reads_the_choices() -> None:
+    seen: list[httpx.Request] = []
+    prefs = _sync_client(seen, PREFERENCES).hub.account.get_my_email_preferences()
+
+    assert [(r.method, urlparse(str(r.url)).path) for r in seen] == [("GET", "/v3/account/me/email-preferences")]
+    assert seen[0].content == b""
+    assert "norbix-account-id" not in seen[0].headers
+    assert prefs["item"]["newsAndOffers"] is False
+    assert prefs["item"]["alwaysSent"] == ["Security"]
+
+
+def test_update_my_email_preferences_sends_only_the_fields_given() -> None:
+    # A field left out keeps its value on the gateway, so it must not be sent.
+    seen: list[httpx.Request] = []
+    _sync_client(seen, PREFERENCES).hub.account.update_my_email_preferences(newsAndOffers=False)
+
+    assert [(r.method, urlparse(str(r.url)).path) for r in seen] == [("PUT", "/v3/account/me/email-preferences")]
+    assert json.loads(seen[0].content) == {"newsAndOffers": False}
+    assert "norbix-account-id" not in seen[0].headers
+
+
 def test_get_account_collaborators_sends_flat_paging_and_the_project_filter() -> None:
     # Flat query fields, no nested `pagingArgs`; `projectId` narrows the list
     # to one project's collaborators.
@@ -85,6 +110,8 @@ def test_async_account_me_and_team_list_need_only_a_token() -> None:
             profile = await account.get_my_account_user_profile()
             await account.update_my_account_user_phone(phone="+37060000000")
             await account.get_account_collaborators(pageSize=20)
+            await account.get_my_email_preferences()
+            await account.update_my_email_preferences(gettingStartedTips=True, newsAndOffers=True)
             return profile
         finally:
             await client.aclose()
@@ -95,7 +122,10 @@ def test_async_account_me_and_team_list_need_only_a_token() -> None:
         ("GET", "/v3/account/me"),
         ("PUT", "/v3/account/me/phone"),
         ("GET", "/v3/account/collaborators"),
+        ("GET", "/v3/account/me/email-preferences"),
+        ("PUT", "/v3/account/me/email-preferences"),
     ]
     assert profile["item"]["generalInfo"]["phone"] == "+37060000000"
     assert json.loads(seen[1].content) == {"phone": "+37060000000"}
     assert parse_qs(urlparse(str(seen[2].url)).query) == {"pageSize": ["20"]}
+    assert json.loads(seen[4].content) == {"gettingStartedTips": True, "newsAndOffers": True}

@@ -430,6 +430,18 @@ def test_get_push_devices_narrows_by_user_token_and_platform() -> None:
     }
 
 
+def test_get_push_devices_narrows_by_push_integration() -> None:
+    """Gateway GetPushDevices.integrationId: only the devices that integration can deliver to."""
+    client, transport = make_client()
+    client.hub.notifications.get_push_devices(integrationId="int_apns")
+
+    assert transport.last_request is not None
+    assert transport.last_request["method"] == "GET"
+    url = urlparse(transport.last_request["url"])
+    assert url.path == f"{BASE}/devices"
+    assert parse_qs(url.query) == {"integrationId": ["int_apns"]}
+
+
 def test_get_push_device_fills_the_route_token() -> None:
     """The device id is a route token, not a body field."""
     client, transport = make_client()

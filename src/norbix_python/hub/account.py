@@ -738,6 +738,43 @@ class AccountModule:
             bearer_token=bearer_token,
         )
 
+    def get_my_email_preferences(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """GET /{version}/account/me/email-preferences
+
+        The signed-in account user's e-mail choices: ``gettingStartedTips``,
+        ``newsAndOffers`` and ``alwaysSent`` (the e-mails that always go out).
+        Request DTO: GetMyEmailPreferences.
+        """
+        return self._transport.send(
+            target="hub",
+            path="/{version}/account/me/email-preferences",
+            method="GET",
+            path_params={},
+            request=request,
+            scope="project",
+            timeout=timeout,
+            bearer_token=bearer_token,
+        )
+
+    def update_my_email_preferences(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """PUT /{version}/account/me/email-preferences
+
+        Saves the signed-in account user's ``gettingStartedTips`` and / or
+        ``newsAndOffers`` (booleans); a field left out keeps its value. Answers
+        with the saved choices, like ``get_my_email_preferences``.
+        Request DTO: UpdateMyEmailPreferencesRequest.
+        """
+        return self._transport.send(
+            target="hub",
+            path="/{version}/account/me/email-preferences",
+            method="PUT",
+            path_params={},
+            request=request,
+            scope="project",
+            timeout=timeout,
+            bearer_token=bearer_token,
+        )
+
     def send_invite_to_team_member(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
         """POST /{version}/account/team/member/invite"""
         return self._transport.send(
@@ -1020,6 +1057,25 @@ class AccountModule:
         return self._transport.send(
             target="hub",
             path="/{version}/account/usage-billing",
+            method="GET",
+            path_params={},
+            request=request,
+            scope="project",
+            timeout=timeout,
+            bearer_token=bearer_token,
+        )
+
+    def get_account_current_month_costs(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """GET /{version}/account/costs/current-month
+
+        The account's costs for the current month: ``period``, the bundle
+        ``plan``, ``extraUsage``, the database ``clusters`` (each with its
+        ``databases``), ``addOns`` and ``otherRegions``.
+        Request DTO: GetAccountCurrentMonthCosts.
+        """
+        return self._transport.send(
+            target="hub",
+            path="/{version}/account/costs/current-month",
             method="GET",
             path_params={},
             request=request,
@@ -2117,6 +2173,43 @@ class AsyncAccountModule:
             bearer_token=bearer_token,
         )
 
+    async def get_my_email_preferences(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """GET /{version}/account/me/email-preferences
+
+        The signed-in account user's e-mail choices: ``gettingStartedTips``,
+        ``newsAndOffers`` and ``alwaysSent`` (the e-mails that always go out).
+        Request DTO: GetMyEmailPreferences.
+        """
+        return await self._transport.send(
+            target="hub",
+            path="/{version}/account/me/email-preferences",
+            method="GET",
+            path_params={},
+            request=request,
+            scope="project",
+            timeout=timeout,
+            bearer_token=bearer_token,
+        )
+
+    async def update_my_email_preferences(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """PUT /{version}/account/me/email-preferences
+
+        Saves the signed-in account user's ``gettingStartedTips`` and / or
+        ``newsAndOffers`` (booleans); a field left out keeps its value. Answers
+        with the saved choices, like ``get_my_email_preferences``.
+        Request DTO: UpdateMyEmailPreferencesRequest.
+        """
+        return await self._transport.send(
+            target="hub",
+            path="/{version}/account/me/email-preferences",
+            method="PUT",
+            path_params={},
+            request=request,
+            scope="project",
+            timeout=timeout,
+            bearer_token=bearer_token,
+        )
+
     async def send_invite_to_team_member(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
         """POST /{version}/account/team/member/invite"""
         return await self._transport.send(
@@ -2399,6 +2492,25 @@ class AsyncAccountModule:
         return await self._transport.send(
             target="hub",
             path="/{version}/account/usage-billing",
+            method="GET",
+            path_params={},
+            request=request,
+            scope="project",
+            timeout=timeout,
+            bearer_token=bearer_token,
+        )
+
+    async def get_account_current_month_costs(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """GET /{version}/account/costs/current-month
+
+        The account's costs for the current month: ``period``, the bundle
+        ``plan``, ``extraUsage``, the database ``clusters`` (each with its
+        ``databases``), ``addOns`` and ``otherRegions``.
+        Request DTO: GetAccountCurrentMonthCosts.
+        """
+        return await self._transport.send(
+            target="hub",
+            path="/{version}/account/costs/current-month",
             method="GET",
             path_params={},
             request=request,

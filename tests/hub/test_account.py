@@ -51,6 +51,9 @@ def test_hub_account_module_surface() -> None:
     assert callable(module.get_account_collaborators)
     assert callable(module.get_my_account_user_profile)
     assert callable(module.update_my_account_user_phone)
+    assert callable(module.get_my_email_preferences)
+    assert callable(module.update_my_email_preferences)
+    assert callable(module.get_account_current_month_costs)
     assert callable(module.send_invite_to_team_member)
     assert callable(module.get_team_member)
 

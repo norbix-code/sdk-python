@@ -61,6 +61,8 @@ Sync and async clients behave the same. Tests:
 | `get_account_collaborators` | `GET` | `/{version}/account/collaborators` | `project` |
 | `get_my_account_user_profile` | `GET` | `/{version}/account/me` | `project` |
 | `update_my_account_user_phone` | `PUT` | `/{version}/account/me/phone` | `project` |
+| `get_my_email_preferences` | `GET` | `/{version}/account/me/email-preferences` | `project` |
+| `update_my_email_preferences` | `PUT` | `/{version}/account/me/email-preferences` | `project` |
 | `send_invite_to_team_member` | `POST` | `/{version}/account/team/member/invite` | `project` |
 | `get_team_member` | `GET` | `/{version}/account/team/member/{MemberId}` | `project` |
 | `get_project_ai_settings` | `GET` | `/{version}/account/projects/{projectId}/ai/settings` | `project` |
@@ -79,6 +81,7 @@ Sync and async clients behave the same. Tests:
 | `revoke_ai_service_user_key` | `DELETE` | `/{version}/account/ai/service-users/{Id}/keys/{KeyId}` | `project` |
 | `delete_ai_service_user` | `DELETE` | `/{version}/account/ai/service-users/{Id}` | `project` |
 | `get_account_usage_billing` | `GET` | `/{version}/account/usage-billing` | `project` |
+| `get_account_current_month_costs` | `GET` | `/{version}/account/costs/current-month` | `project` |
 | `set_extra_regions` | `POST` | `/{version}/account/stripe/extra-regions` | `project` |
 | `get_project_health` | `GET` | `/{version}/account/projects/{projectId}/health` | `project` |
 | `wait_for_project_active` | `GET` | `/{version}/account/projects/{projectId}/wait-active` | `project` |
@@ -127,6 +130,9 @@ routes) is tested with host, verb, exact path, query and body in
   only; read the plan one user gets with `membership.get_user_ai_plan(user_id)`.
 - `create_ai_credit_pack_checkout(project_id, pack="pack-10")` gives back a
   Stripe checkout address; nothing is charged until the payer completes it.
+- `get_account_current_month_costs()` — this month's costs for the account:
+  `period`, the bundle `plan`, `extraUsage`, the database `clusters` (each
+  with its `databases`), `addOns` and `otherRegions`.
 - `set_extra_regions` changes the Managed Service subscription through Stripe
   (pro rata); the account shows the change when Stripe's webhook arrives.
   Discount codes (`check_bundle_discount`, `apply_bundle_discount`): see
@@ -134,7 +140,8 @@ routes) is tested with host, verb, exact path, query and body in
 
 ## Your account user and the team
 
-`get_my_account_user_profile`, `update_my_account_user_phone` and
+`get_my_account_user_profile`, `update_my_account_user_phone`,
+`get_my_email_preferences`, `update_my_email_preferences` and
 `get_account_collaborators` act on the signed-in account user and their
 account. The gateway takes the account from the session, so they need only a
 key or a bearer token — no `account_id`. Sync and async clients have the same
@@ -148,6 +155,16 @@ is the number "Account users" SMS campaigns send to (see
 norbix.hub.account.update_my_account_user_phone(phone="+37060000000")
 me = norbix.hub.account.get_my_account_user_profile()
 print(me["item"]["generalInfo"]["phone"])
+```
+
+The e-mail preferences are two switches — `gettingStartedTips` (the
+onboarding e-mails) and `newsAndOffers`; `alwaysSent` lists the e-mails that
+always go out. Send only the switch you change; a field left out keeps its
+value:
+
+```python
+norbix.hub.account.update_my_email_preferences(newsAndOffers=False)
+prefs = norbix.hub.account.get_my_email_preferences()["item"]
 ```
 
 The team list pages with flat fields — `pageSize` (default 20),
