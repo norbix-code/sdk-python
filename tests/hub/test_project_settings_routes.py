@@ -185,6 +185,8 @@ CASES: list[tuple[str, str, str, dict[str, list[str]] | None, dict[str, Any] | N
      lambda h: h.account.create_stripe_checkout_session(subscriptionType="ManagedService", bundle="Starter", billingPeriod="Monthly")),
     ("get_account_usage_billing", "GET", "/v2/account/usage-billing", None, None,
      lambda h: h.account.get_account_usage_billing()),
+    ("get_account_current_month_costs", "GET", "/v2/account/costs/current-month", None, None,
+     lambda h: h.account.get_account_current_month_costs()),
     ("check_bundle_discount", "POST", "/v2/account/stripe/discount/check", None,
      {"code": "LAUNCH20", "bundle": "Growth", "billingPeriod": "Annual"},
      lambda h: h.account.check_bundle_discount(code="LAUNCH20", bundle="Growth", billingPeriod="Annual")),
@@ -222,8 +224,8 @@ def _assert_request(
 
 def test_project_settings_route_count() -> None:
     # General info 7 (health twice: period, filter + page) + brand 7 + access 1 + regions 1 + languages 3 + environments 9 + admin portal 3
-    # + legal 1 + AI 11 + termination 3 + billing 8.
-    assert len(CASES) == 7 + 7 + 1 + 1 + 3 + 9 + 3 + 1 + 11 + 3 + 8
+    # + legal 1 + AI 11 + termination 3 + billing 9.
+    assert len(CASES) == 7 + 7 + 1 + 1 + 3 + 9 + 3 + 1 + 11 + 3 + 9
     assert len(set(IDS)) == len(IDS)
 
 

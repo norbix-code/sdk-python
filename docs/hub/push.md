@@ -105,6 +105,8 @@ client.hub.notifications.register_device(
 the user it belongs to. Narrow it with `userId`, `deviceKey` (the provider
 token) or `platform` (`ios`, `android`, `chrome`, `safari`, `expo`); a word
 outside that list is refused rather than answered with an empty page.
+`integrationId` keeps only the devices that push integration can deliver to
+(its platform and kind of token; the Fake integration takes every device).
 
 ```python
 devices = client.hub.notifications.get_push_devices(platform="ios")
