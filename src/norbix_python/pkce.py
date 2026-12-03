@@ -38,5 +38,23 @@ def pkce_challenge(code_verifier: str) -> str:
     return _b64url(hashlib.sha256(code_verifier.encode("ascii")).digest())
 
 
+class NoncePair(NamedTuple):
+    raw_nonce: str
+    hashed_nonce: str
+
+
+def create_nonce() -> NoncePair:
+    """A fresh nonce for a native sign-in (``sign_in_with_id_token``).
+
+    ``raw_nonce``: 32 bytes from ``secrets``, base64url (43 chars) — give it to
+    Google Sign-In / Credential Manager as is, and send it as ``raw_nonce``.
+    ``hashed_nonce``: its SHA-256 as lower-case hex — what Sign in with Apple
+    takes (``request.nonce``). Mostly made on the phone; here for a server that
+    hands the app its nonce.
+    """
+    raw = _b64url(secrets.token_bytes(32))
+    return NoncePair(raw, hashlib.sha256(raw.encode("utf-8")).hexdigest())
+
+
 def _b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
