@@ -40,6 +40,7 @@ Access with `norbix.hub.membership`.
 | `remove_contact_identity` | `DELETE` | `/{version}/membership/users/{contactId}/identities/{authId}` | `project` |
 | `promote_contact_identity` | `POST` | `/{version}/membership/users/{contactId}/identities/{authId}/promote` | `project` |
 | `update_authentication_settings` | `PUT` | `/{version}/membership/authentication` | `project` |
+| `update_app_return_urls` | `PUT` | `/{version}/membership/authentication/app-return-urls` | `project` |
 | `update_password_complexity` | `PUT` | `/{version}/membership/authorization/password-complexity` | `project` |
 | `import_users` | `POST` | `/{version}/membership/users/import` | `project` |
 | `repair_login_project_ids` | `POST` | `/{version}/membership/users/repair-logins` | `project` |
@@ -54,6 +55,20 @@ Access with `norbix.hub.membership`.
 | `update_contact` | `PATCH` | `/{version}/membership/users/{contactId}` | `project` |
 | `clear_contact_bounce` | `POST` | `/{version}/membership/users/{contactId}/marketing-state/{channel}/clear-bounce` | `project` |
 | `get_user_ai_plan` | `GET` | `/{version}/membership/users/{userId}/ai-plan` | `project` |
+
+## Social sign-in settings
+
+- `update_app_return_urls(urls=["myapp://auth/callback"])` replaces the app
+  return addresses a social sign-in may come back to (besides the allowed
+  origins). Full replacement, exact match: read the list first from
+  `get_authentication_settings()` → `result.appReturnUrls`. A bad address is
+  `CM-ERRORS-MEMBERSHIP-062`.
+- `save_membership_integration(...)` for Google takes `nativeClientIds` — the
+  iOS / Android OAuth client ids of your phone apps, so their ID tokens are
+  accepted by `api.membership.sign_in_with_id_token`. The read gives them back.
+- There are no OAuth modes: `oAuthModes` is gone from every integration save
+  and read. The integration read's `callbackUrl` is the Admin Portal address
+  when the environment has one, else the project host address.
 
 ## Service-user API keys
 

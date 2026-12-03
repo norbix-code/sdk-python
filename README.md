@@ -347,7 +347,7 @@ norbix = NorbixApi(project_id="proj_123", on_session_token=save_token)
 norbix.login(LoginCredentials(user_name="alice@team.io", password="secret", remember_me=True))
 ```
 
-Social sign-in (Google, Apple, Microsoft, GitHub, Facebook, X, Okta) and linking a provider to the signed-in user: `api.membership.begin_social_sign_in` / `complete_social_sign_in` (the server-side pair), `social_sign_in_url`, `exchange_social_sign_in_code`, `start_link_identity` and `link_identity`. See [docs/api/membership.md](docs/api/membership.md#social-sign-in-and-link-identity).
+Social sign-in (Google, Apple, Microsoft, GitHub, Facebook, X, Okta) and linking a provider to the signed-in user: `api.membership.begin_social_sign_in` / `complete_social_sign_in` (the server-side pair), `social_sign_in_url`, `exchange_social_sign_in_code`, `start_link_identity` and `link_identity`. A server that receives an ID token from its own phone app (Sign in with Apple, Google, Facebook, Microsoft, Okta) calls `api.membership.sign_in_with_id_token` (`create_nonce()` makes the nonce pair). No OAuth modes: the browser way takes `return_url` (an allowed origin or one of the app return addresses, `hub.membership.update_app_return_urls`). See [docs/api/membership.md](docs/api/membership.md#social-sign-in-and-link-identity).
 
 E-mail address verification for e-mail + password users: `api.membership.verify_email_address(token)` and `resend_email_address_verification(email)` (public, no token); a sign-in refused because the address is not verified is told apart with `is_email_not_verified_error(err)` (`EMAIL_NOT_VERIFIED_ERROR_CODE`). See [docs/api/membership.md](docs/api/membership.md#e-mail-address-verification).
 
