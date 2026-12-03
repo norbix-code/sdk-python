@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 from typing import Any
 
@@ -13,6 +14,7 @@ from norbix_python import (
     Norbix,
     SocialSignInResult,
     SocialSignInReturn,
+    create_nonce,
     create_pkce_pair,
     parse_social_sign_in_return,
     pkce_challenge,
@@ -40,19 +42,17 @@ def test_url_carries_the_project_id_and_no_env_for_prod() -> None:
     assert url == "https://api.test/v3/membership/auth/social/google?projectId=pr_1"
 
 
-def test_url_encodes_mode_and_return_url() -> None:
+def test_url_encodes_the_return_url() -> None:
     url = Norbix(**ARGS).api.membership.social_sign_in_url(
         "github",
-        mode="Admin portal & app",
         return_url="https://app.example.com/oauth/callback?next=/a b&x=1",
     )
     assert url == (
         "https://api.test/v3/membership/auth/social/github?projectId=pr_1"
-        "&mode=Admin%20portal%20%26%20app"
         "&returnUrl=https%3A%2F%2Fapp.example.com%2Foauth%2Fcallback%3Fnext%3D%2Fa%20b%26x%3D1"
     )
     query = parse_qs(urlsplit(url).query)
-    assert query["mode"] == ["Admin portal & app"]
+    assert "mode" not in query
     assert query["returnUrl"] == ["https://app.example.com/oauth/callback?next=/a b&x=1"]
 
 
@@ -118,10 +118,10 @@ def test_create_pkce_pair_makes_a_verifier_and_its_challenge() -> None:
 def test_url_carries_the_code_challenge_last() -> None:
     challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
     url = Norbix(**ARGS).api.membership.social_sign_in_url(
-        "google", mode="app", return_url="https://app.test/cb", code_challenge=challenge
+        "google", return_url="https://app.test/cb", code_challenge=challenge
     )
     assert url == (
-        "https://api.test/v3/membership/auth/social/google?projectId=pr_1&mode=app"
+        "https://api.test/v3/membership/auth/social/google?projectId=pr_1"
         f"&returnUrl=https%3A%2F%2Fapp.test%2Fcb&codeChallenge={challenge}"
     )
 
@@ -150,11 +150,25 @@ def test_begin_gives_the_start_url_with_the_challenge_of_its_verifier() -> None:
     assert start.code_verifier not in start.url
 
 
-def test_begin_with_a_mode_for_a_native_app() -> None:
-    start = Norbix(**ARGS, env="TEST").api.membership.begin_social_sign_in("apple", mode="ios")
+def test_begin_with_an_app_return_address() -> None:
+    start = Norbix(**ARGS, env="TEST").api.membership.begin_social_sign_in("apple", return_url="myapp://auth/callback")
     assert start.url.startswith(
-        "https://api.test/v3/membership/auth/social/apple?projectId=pr_1&env=TEST&mode=ios&codeChallenge="
+        "https://api.test/v3/membership/auth/social/apple?projectId=pr_1&env=TEST"
+        "&returnUrl=myapp%3A%2F%2Fauth%2Fcallback&codeChallenge="
     )
+
+
+def test_begin_without_a_return_url_lets_the_gateway_use_the_portal_callback() -> None:
+    start = Norbix(**ARGS).api.membership.begin_social_sign_in("google")
+    assert start.url.startswith("https://api.test/v3/membership/auth/social/google?projectId=pr_1&codeChallenge=")
+
+
+def test_the_social_helpers_take_no_mode_any_more() -> None:
+    membership = Norbix(**ARGS).api.membership
+    with pytest.raises(TypeError):
+        membership.social_sign_in_url("google", mode="app")  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        membership.begin_social_sign_in("google", mode="app")  # type: ignore[call-arg]
 
 
 def test_complete_exchanges_the_code_of_a_return_url_with_the_verifier() -> None:
@@ -292,3 +306,69 @@ def test_complete_exchanges_the_code_of_a_bare_query_with_a_url_value() -> None:
 
     assert json.loads(seen[0].content) == {"code": "c1", "codeVerifier": VERIFIER}
     assert result.signed_in
+
+
+# -- native sign-in: sign_in_with_id_token / create_nonce ---------------------
+
+
+def test_sign_in_with_id_token_posts_the_token_with_no_credentials() -> None:
+    """A server gets the ID token from its own phone app and trades it for the project JWT."""
+    seen: list[httpx.Request] = []
+    args = {**ARGS, "bearer_token": "old.jwt"}
+    client = Norbix(**args, http_client=httpx.Client(
+        transport=httpx.MockTransport(_recording(seen, {"bearerToken": "a.b.c", "userId": "usr_1"}))))
+
+    answer = client.api.membership.sign_in_with_id_token(
+        "apple", id_token="h.p.s", raw_nonce="n0nce", given_name="Ana", family_name="Berg")
+
+    assert len(seen) == 1
+    assert seen[0].method == "POST"
+    assert seen[0].url.path == "/v3/membership/auth/social/apple/id-token"
+    assert json.loads(seen[0].content) == {
+        "idToken": "h.p.s", "rawNonce": "n0nce", "givenName": "Ana", "familyName": "Berg"}
+    assert "authorization" not in seen[0].headers
+    assert seen[0].headers["norbix-project-id"] == "pr_1"
+    assert answer == {"bearerToken": "a.b.c", "userId": "usr_1"}
+
+
+def test_sign_in_with_a_facebook_access_token_sends_only_that() -> None:
+    seen: list[httpx.Request] = []
+    client = Norbix(**ARGS, http_client=httpx.Client(
+        transport=httpx.MockTransport(_recording(seen, {"bearerToken": "a.b.c"}))))
+
+    client.api.membership.sign_in_with_id_token("facebook", access_token="EAAB")
+
+    assert seen[0].url.path == "/v3/membership/auth/social/facebook/id-token"
+    assert json.loads(seen[0].content) == {"accessToken": "EAAB"}
+
+
+def test_sign_in_with_id_token_needs_a_token_before_any_call() -> None:
+    seen: list[httpx.Request] = []
+    client = Norbix(**ARGS, http_client=httpx.Client(transport=httpx.MockTransport(_recording(seen, {}))))
+    with pytest.raises(ValueError):
+        client.api.membership.sign_in_with_id_token("google", raw_nonce="n0nce")
+    assert seen == []
+
+
+def test_async_sign_in_with_id_token() -> None:
+    seen: list[httpx.Request] = []
+
+    async def run() -> Any:
+        client = AsyncNorbix(**ARGS, env="TEST", http_client=httpx.AsyncClient(
+            transport=httpx.MockTransport(_recording(seen, {"bearerToken": "a.b.c"}))))
+        try:
+            return await client.api.membership.sign_in_with_id_token("google", id_token="h.p.s")
+        finally:
+            await client.aclose()
+
+    assert asyncio.run(run()) == {"bearerToken": "a.b.c"}
+    assert seen[0].url.path == "/v3/membership/auth/social/google/id-token"
+    assert json.loads(seen[0].content) == {"idToken": "h.p.s"}
+    assert "authorization" not in seen[0].headers
+
+
+def test_create_nonce_gives_a_raw_value_and_its_sha256_hex() -> None:
+    a, b = create_nonce(), create_nonce()
+    assert len(a.raw_nonce) == 43 and a.raw_nonce != b.raw_nonce
+    assert a.hashed_nonce == hashlib.sha256(a.raw_nonce.encode("utf-8")).hexdigest()
+    assert len(a.hashed_nonce) == 64 and a.hashed_nonce == a.hashed_nonce.lower()

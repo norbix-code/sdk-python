@@ -444,8 +444,9 @@ class MembershipModule:
         """POST /{version}/membership/auth/{UserId}/link-identity/start
 
         Starts linking a social provider to the signed-in user (yourself only):
-        ``provider``, optional ``mode`` and ``returnUrl``. Answers ``authorizeUrl``;
-        send the browser there.
+        ``provider`` and optional ``returnUrl`` (not sent: the environment's
+        Admin Portal ``/oauth/callback``) and ``codeChallenge``. Answers
+        ``authorizeUrl``; send the browser there.
         """
         return self._transport.send(
             target="api",
@@ -495,19 +496,75 @@ class MembershipModule:
             bearer_token=bearer_token,
         )
 
+    def sign_in_with_id_token(
+        self,
+        provider: str,
+        *,
+        id_token: str | None = None,
+        access_token: str | None = None,
+        raw_nonce: str | None = None,
+        given_name: str | None = None,
+        family_name: str | None = None,
+        timeout: float | None = None,
+    ) -> Any:
+        """POST /{version}/membership/auth/social/{Provider}/id-token
+
+        Native sign-in: the project's own phone app signed in with the
+        provider's SDK (Sign in with Apple, Google Sign-In / Credential Manager,
+        Facebook Limited Login, Microsoft, Okta) and handed the token to this
+        server. Norbix checks the token's signature, issuer, audience (the app),
+        expiry and nonce, uses it once, and answers the same as
+        ``exchange_social_sign_in_code``: ``bearerToken``, ``userId``,
+        ``displayName``, ``expiresAt``, ``meta.credentialVersion``. Sends no
+        credentials.
+
+        ``provider``: google, apple, microsoft, facebook or okta (GitHub and X
+        have no ID token: use the browser sign-in). ``id_token``: the
+        provider's ID token; for Facebook on Android ``access_token`` instead.
+        ``raw_nonce``: the random nonce the app made (``create_nonce()``),
+        required when the token carries one. ``given_name`` /
+        ``family_name``: Apple only, from the user's first sign-in. Errors:
+        CM-ERRORS-MEMBERSHIP-063 (token refused, ``meta.Reason``), -049
+        (provider not offered), -054 (refused: ``email_in_use``,
+        ``invite_only``, …).
+        """
+        if not id_token and not access_token:
+            raise ValueError("sign_in_with_id_token needs an id_token (or, for Facebook on Android, an access_token).")
+        request: dict[str, Any] = {}
+        for key, value in (
+            ("idToken", id_token),
+            ("accessToken", access_token),
+            ("rawNonce", raw_nonce),
+            ("givenName", given_name),
+            ("familyName", family_name),
+        ):
+            if value is not None:
+                request[key] = value
+        return self._transport.send(
+            target="api",
+            path="/{version}/membership/auth/social/{Provider}/id-token",
+            method="POST",
+            path_params={"Provider": provider},
+            request=request,
+            scope="unauthenticated",
+            timeout=timeout,
+        )
+
     def social_sign_in_url(
-        self, provider: str, *, mode: str | None = None, return_url: str | None = None, code_challenge: str | None = None
+        self, provider: str, *, return_url: str | None = None, code_challenge: str | None = None
     ) -> str:
         """The URL that starts a project social sign-in (not a call: the gateway answers a redirect).
 
-        ``GET {api}/{version}/membership/auth/social/{provider}?projectId=…[&env=…][&mode=…][&returnUrl=…][&codeChallenge=…]``.
+        ``GET {api}/{version}/membership/auth/social/{provider}?projectId=…[&env=…][&returnUrl=…][&codeChallenge=…]``.
         Send the browser there (on a phone, the system browser). A navigation
         carries no headers, so the project id and a non-PROD env travel in the
         query. ``provider``: google, apple, microsoft, github, facebook, x or
-        okta. ``mode``: the integration's OAuth mode (default: the only one, else
-        the first by name). ``return_url``: the app page to come back to —
-        absolute https (http only on localhost), origin in the project's allowed
-        origins or the project's own hosted Admin Portal. The page gets
+        okta. ``return_url``: the app page to come back to — absolute https
+        (http only on localhost) with its origin in the project's allowed
+        origins, or exactly one of the project's app return addresses (e.g.
+        ``myapp://auth/callback``). Not sent: the environment's Admin Portal
+        ``/oauth/callback`` (CM-ERRORS-MEMBERSHIP-052 when there is no
+        portal). The page gets
         ``?code=…&provider=…`` (or ``?error=…``); trade the code with
         ``exchange_social_sign_in_code`` within 2 minutes. ``code_challenge``:
         PKCE S256 from ``create_pkce_pair()``; the exchange then needs
@@ -517,23 +574,22 @@ class MembershipModule:
             target="api",
             path="/{version}/membership/auth/social/{provider}",
             path_params={"provider": provider},
-            query=[("mode", mode), ("returnUrl", return_url), ("codeChallenge", code_challenge)],
+            query=[("returnUrl", return_url), ("codeChallenge", code_challenge)],
         )
 
-    def begin_social_sign_in(
-        self, provider: str, *, mode: str | None = None, return_url: str | None = None
-    ) -> SocialSignInStart:
+    def begin_social_sign_in(self, provider: str, *, return_url: str | None = None) -> SocialSignInStart:
         """Starts a social sign-in with PKCE in one step (not a call).
 
         A fresh verifier and the start URL (``social_sign_in_url``) carrying its
         challenge. Send the browser to ``url``; keep ``code_verifier`` where the
         return comes back to (a web server: the user's session; never a URL)
-        and pass it to ``complete_social_sign_in``. ``mode``: the integration's
-        OAuth mode. ``return_url``: the return page, absolute https (http only
-        on localhost) on an allowed origin.
+        and pass it to ``complete_social_sign_in``. ``return_url``: the return
+        page, absolute https (http only on localhost) on an allowed origin, or
+        one of the project's app return addresses; not sent: the environment's
+        Admin Portal ``/oauth/callback``.
         """
         pair = create_pkce_pair()
-        url = self.social_sign_in_url(provider, mode=mode, return_url=return_url, code_challenge=pair.code_challenge)
+        url = self.social_sign_in_url(provider, return_url=return_url, code_challenge=pair.code_challenge)
         return SocialSignInStart(url, pair.code_verifier)
 
     def complete_social_sign_in(
@@ -1395,8 +1451,9 @@ class AsyncMembershipModule:
         """POST /{version}/membership/auth/{UserId}/link-identity/start
 
         Starts linking a social provider to the signed-in user (yourself only):
-        ``provider``, optional ``mode`` and ``returnUrl``. Answers ``authorizeUrl``;
-        send the browser there.
+        ``provider`` and optional ``returnUrl`` (not sent: the environment's
+        Admin Portal ``/oauth/callback``) and ``codeChallenge``. Answers
+        ``authorizeUrl``; send the browser there.
         """
         return await self._transport.send(
             target="api",
@@ -1446,19 +1503,75 @@ class AsyncMembershipModule:
             bearer_token=bearer_token,
         )
 
+    async def sign_in_with_id_token(
+        self,
+        provider: str,
+        *,
+        id_token: str | None = None,
+        access_token: str | None = None,
+        raw_nonce: str | None = None,
+        given_name: str | None = None,
+        family_name: str | None = None,
+        timeout: float | None = None,
+    ) -> Any:
+        """POST /{version}/membership/auth/social/{Provider}/id-token
+
+        Native sign-in: the project's own phone app signed in with the
+        provider's SDK (Sign in with Apple, Google Sign-In / Credential Manager,
+        Facebook Limited Login, Microsoft, Okta) and handed the token to this
+        server. Norbix checks the token's signature, issuer, audience (the app),
+        expiry and nonce, uses it once, and answers the same as
+        ``exchange_social_sign_in_code``: ``bearerToken``, ``userId``,
+        ``displayName``, ``expiresAt``, ``meta.credentialVersion``. Sends no
+        credentials.
+
+        ``provider``: google, apple, microsoft, facebook or okta (GitHub and X
+        have no ID token: use the browser sign-in). ``id_token``: the
+        provider's ID token; for Facebook on Android ``access_token`` instead.
+        ``raw_nonce``: the random nonce the app made (``create_nonce()``),
+        required when the token carries one. ``given_name`` /
+        ``family_name``: Apple only, from the user's first sign-in. Errors:
+        CM-ERRORS-MEMBERSHIP-063 (token refused, ``meta.Reason``), -049
+        (provider not offered), -054 (refused: ``email_in_use``,
+        ``invite_only``, …).
+        """
+        if not id_token and not access_token:
+            raise ValueError("sign_in_with_id_token needs an id_token (or, for Facebook on Android, an access_token).")
+        request: dict[str, Any] = {}
+        for key, value in (
+            ("idToken", id_token),
+            ("accessToken", access_token),
+            ("rawNonce", raw_nonce),
+            ("givenName", given_name),
+            ("familyName", family_name),
+        ):
+            if value is not None:
+                request[key] = value
+        return await self._transport.send(
+            target="api",
+            path="/{version}/membership/auth/social/{Provider}/id-token",
+            method="POST",
+            path_params={"Provider": provider},
+            request=request,
+            scope="unauthenticated",
+            timeout=timeout,
+        )
+
     def social_sign_in_url(
-        self, provider: str, *, mode: str | None = None, return_url: str | None = None, code_challenge: str | None = None
+        self, provider: str, *, return_url: str | None = None, code_challenge: str | None = None
     ) -> str:
         """The URL that starts a project social sign-in (not a call: the gateway answers a redirect).
 
-        ``GET {api}/{version}/membership/auth/social/{provider}?projectId=…[&env=…][&mode=…][&returnUrl=…][&codeChallenge=…]``.
+        ``GET {api}/{version}/membership/auth/social/{provider}?projectId=…[&env=…][&returnUrl=…][&codeChallenge=…]``.
         Send the browser there (on a phone, the system browser). A navigation
         carries no headers, so the project id and a non-PROD env travel in the
         query. ``provider``: google, apple, microsoft, github, facebook, x or
-        okta. ``mode``: the integration's OAuth mode (default: the only one, else
-        the first by name). ``return_url``: the app page to come back to —
-        absolute https (http only on localhost), origin in the project's allowed
-        origins or the project's own hosted Admin Portal. The page gets
+        okta. ``return_url``: the app page to come back to — absolute https
+        (http only on localhost) with its origin in the project's allowed
+        origins, or exactly one of the project's app return addresses (e.g.
+        ``myapp://auth/callback``). Not sent: the environment's Admin Portal
+        ``/oauth/callback`` (CM-ERRORS-MEMBERSHIP-052 when there is no
+        portal). The page gets
         ``?code=…&provider=…`` (or ``?error=…``); trade the code with
         ``exchange_social_sign_in_code`` within 2 minutes. ``code_challenge``:
         PKCE S256 from ``create_pkce_pair()``; the exchange then needs
@@ -1468,23 +1581,22 @@ class AsyncMembershipModule:
             target="api",
             path="/{version}/membership/auth/social/{provider}",
             path_params={"provider": provider},
-            query=[("mode", mode), ("returnUrl", return_url), ("codeChallenge", code_challenge)],
+            query=[("returnUrl", return_url), ("codeChallenge", code_challenge)],
         )
 
-    def begin_social_sign_in(
-        self, provider: str, *, mode: str | None = None, return_url: str | None = None
-    ) -> SocialSignInStart:
+    def begin_social_sign_in(self, provider: str, *, return_url: str | None = None) -> SocialSignInStart:
         """Starts a social sign-in with PKCE in one step (not a call).
 
         A fresh verifier and the start URL (``social_sign_in_url``) carrying its
         challenge. Send the browser to ``url``; keep ``code_verifier`` where the
         return comes back to (a web server: the user's session; never a URL)
-        and pass it to ``complete_social_sign_in``. ``mode``: the integration's
-        OAuth mode. ``return_url``: the return page, absolute https (http only
-        on localhost) on an allowed origin.
+        and pass it to ``complete_social_sign_in``. ``return_url``: the return
+        page, absolute https (http only on localhost) on an allowed origin, or
+        one of the project's app return addresses; not sent: the environment's
+        Admin Portal ``/oauth/callback``.
         """
         pair = create_pkce_pair()
-        url = self.social_sign_in_url(provider, mode=mode, return_url=return_url, code_challenge=pair.code_challenge)
+        url = self.social_sign_in_url(provider, return_url=return_url, code_challenge=pair.code_challenge)
         return SocialSignInStart(url, pair.code_verifier)
 
     async def complete_social_sign_in(

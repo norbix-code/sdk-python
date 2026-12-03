@@ -497,6 +497,26 @@ class MembershipModule:
             bearer_token=bearer_token,
         )
 
+    def update_app_return_urls(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """PUT /{version}/membership/authentication/app-return-urls
+
+        Replaces the app return addresses of social sign-in (``urls``: the
+        complete new list, exact match, e.g. ``["myapp://auth/callback"]``):
+        addresses besides the allowed origins a sign-in may come back to. Read
+        the current list from ``get_authentication_settings``
+        (``result.appReturnUrls``). CM-ERRORS-MEMBERSHIP-062 for a bad one.
+        """
+        return self._transport.send(
+            target="hub",
+            path="/{version}/membership/authentication/app-return-urls",
+            method="PUT",
+            path_params={},
+            request=request,
+            scope="project",
+            timeout=timeout,
+            bearer_token=bearer_token,
+        )
+
     def update_password_complexity(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
         """PUT /{version}/membership/authorization/password-complexity"""
         return self._transport.send(
@@ -1215,6 +1235,26 @@ class AsyncMembershipModule:
         return await self._transport.send(
             target="hub",
             path="/{version}/membership/authentication",
+            method="PUT",
+            path_params={},
+            request=request,
+            scope="project",
+            timeout=timeout,
+            bearer_token=bearer_token,
+        )
+
+    async def update_app_return_urls(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """PUT /{version}/membership/authentication/app-return-urls
+
+        Replaces the app return addresses of social sign-in (``urls``: the
+        complete new list, exact match, e.g. ``["myapp://auth/callback"]``):
+        addresses besides the allowed origins a sign-in may come back to. Read
+        the current list from ``get_authentication_settings``
+        (``result.appReturnUrls``). CM-ERRORS-MEMBERSHIP-062 for a bad one.
+        """
+        return await self._transport.send(
+            target="hub",
+            path="/{version}/membership/authentication/app-return-urls",
             method="PUT",
             path_params={},
             request=request,

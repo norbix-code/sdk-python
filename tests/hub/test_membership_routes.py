@@ -49,6 +49,7 @@ ROLE_UPDATE = {"id": ROLE, "roleName": "Editor", "policies": ["pol_1", "pol_2"]}
 POLICY_NEW = {"policyName": "Read orders", "description": "Orders only", "policyDocumentJson": '{"statements":[]}'}
 POLICY_UPDATE = {"id": POLICY, "policyName": "Read orders", "policyDocumentJson": '{"statements":[]}'}
 AUTHN = {"allowUsernames": True}
+APP_RETURN_URLS = {"urls": ["myapp://auth/callback", "https://app.example.test/auth/done"]}
 AUTHZ = {"allowAnyoneToSignUp": False, "inviteOnly": True, "defaultRoles": ["User"]}
 COMPLEXITY = {"minLength": 12, "minNumbers": 1, "allowedSpecial": "!@#"}
 PASSKEY = {"enabled": True, "codeTtlMinutes": 10, "rpId": "app.example.test"}
@@ -100,6 +101,8 @@ CASES: list[Case] = [
      lambda m: m.get_authentication_settings()),
     ("update_authentication_settings", "PUT", "/v2/membership/authentication", None, AUTHN,
      lambda m: m.update_authentication_settings(**AUTHN)),
+    ("update_app_return_urls", "PUT", "/v2/membership/authentication/app-return-urls", None, APP_RETURN_URLS,
+     lambda m: m.update_app_return_urls(**APP_RETURN_URLS)),
     ("get_authorization_settings", "GET", "/v2/membership/authorization", None, None,
      lambda m: m.get_authorization_settings()),
     ("update_authorization_settings", "PUT", "/v2/membership/authorization", None, AUTHZ,
@@ -148,9 +151,9 @@ def _assert_request(
 
 
 def test_hub_membership_route_count() -> None:
-    # Users list 7 + user edit 7 + roles 5 + policies 5 + settings 8 + API keys 3.
+    # Users list 7 + user edit 7 + roles 5 + policies 5 + settings 9 + API keys 3.
     # (Membership is always on, so settings has no enable or disable route.)
-    assert len(CASES) == 7 + 7 + 5 + 5 + 8 + 3
+    assert len(CASES) == 7 + 7 + 5 + 5 + 9 + 3
 
 
 @pytest.mark.parametrize("name, verb, path, query, body, call", CASES, ids=IDS)
