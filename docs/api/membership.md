@@ -40,6 +40,7 @@ Access with `norbix.api.membership`.
 | `start_link_identity` | `POST` | `/{version}/membership/auth/{UserId}/link-identity/start` | `project` |
 | `link_identity` | `POST` | `/{version}/membership/auth/{UserId}/link-identity` | `project` |
 | `exchange_social_sign_in_code` | `POST` | `/{version}/membership/auth/social/{Provider}/exchange` | `unauthenticated` |
+| `sign_in_with_id_token` | `POST` | `/{version}/membership/auth/social/{Provider}/id-token` | `unauthenticated` |
 | `social_sign_in_url` | — | builds `GET /{version}/membership/auth/social/{provider}?projectId=…` (a URL, not a call) | — |
 | `begin_social_sign_in` | — | `social_sign_in_url` with a fresh PKCE pair → `SocialSignInStart(url, code_verifier)` (no call) | — |
 | `complete_social_sign_in` | `POST` | reads the return URL; a sign-in code → `exchange_social_sign_in_code` | `unauthenticated` |
@@ -115,8 +116,8 @@ def oauth_callback():
     return redirect("/")
 ```
 
-- `begin_social_sign_in(provider, mode=..., return_url=...)` → `SocialSignInStart(url, code_verifier)`.
-  The URL carries the project id, a non-PROD env, `mode`, `returnUrl` and the PKCE `codeChallenge`. No call.
+- `begin_social_sign_in(provider, return_url=...)` → `SocialSignInStart(url, code_verifier)`.
+  The URL carries the project id, a non-PROD env, `returnUrl` and the PKCE `codeChallenge`. No call.
 - `complete_social_sign_in(return_url_or_query, code_verifier, provider=None)` reads
   `code`, `provider`, `intent`, `error` from the return URL (or only its query)
   and gives a `SocialSignInResult` with exactly one of: `token` (signed in),
@@ -124,15 +125,19 @@ def oauth_callback():
   — finish it with `link_identity`, below). No code and no error is
   `error == "no_code"`. A refused exchange raises `NorbixError` (codes below).
   `AsyncNorbix` has the same pair (`await ...complete_social_sign_in(...)`).
-- `return_url` must be absolute `https` (`http` only on `localhost`) and its
-  origin must be in the project's allowed origins (CORS) or be the project's
-  hosted Admin Portal. Without it the gateway uses the OAuth mode's **Callback
-  URL** (set per integration in Cloud). A refused `return_url` sends the
-  browser to the mode's failure page with `error=return_url_not_allowed`.
+- `return_url` must be absolute `https` (`http` only on `localhost`) with its
+  origin in the project's allowed origins (CORS), or exactly one of the
+  project's **app return addresses** (Membership → App return addresses, e.g.
+  `myapp://auth/callback`; set them with
+  `norbix.hub.membership.update_app_return_urls(urls=[...])`). Without it the
+  gateway comes back to the environment's Admin Portal `/oauth/callback`
+  (`CM-ERRORS-MEMBERSHIP-052` when the environment has no portal). A refused
+  `return_url` sends the browser to the portal's `/oauth/callback` with
+  `error=return_url_not_allowed`. There are no OAuth modes.
 - Keep the verifier on the server (the session). The start is also tied to the
   browser by a short `HttpOnly` cookie, so the return must come back in the
   same browser.
-- The building blocks are still public: `social_sign_in_url(provider, mode=..., return_url=..., code_challenge=...)`,
+- The building blocks are still public: `social_sign_in_url(provider, return_url=..., code_challenge=...)`,
   `create_pkce_pair()` (S256) and `exchange_social_sign_in_code(provider, code=..., codeVerifier=...)`.
   `parse_social_sign_in_return(url)` only reads a return URL.
 - A plain link works too: `startUrl` from the public config plus
@@ -146,7 +151,15 @@ def oauth_callback():
 
 Register the gateway's callback, not your return page, in the provider's
 console (Google: "Authorized redirect URIs"; Apple: the Services ID "Return
-URLs", plus the project host under "Domains and Subdomains"):
+URLs", plus that host under "Domains and Subdomains"). When the environment
+has an Admin Portal address, it is the portal's address (the portal forwards
+it to the gateway):
+
+```
+https://<your admin portal>/auth/social/<provider>/callback
+```
+
+Otherwise it is the project host:
 
 ```
 https://pr-<32 hex>.api.norbix.ai/v3/membership/auth/social/<provider>/callback/<projectId>/<ENV>
@@ -168,9 +181,9 @@ came back in another browser, or the cookie was lost),
 `integration_not_configured`, `provider_error`, `account_not_ready`,
 `no_users_database`, `sign_in_refused`, `no_code`.
 
-At the start (JSON, the browser shows it): `CM-ERRORS-MEMBERSHIP-050` (the
-mode does not exist), `-052` (`returnUrl` refused and the mode has no failure
-page), `-059` (the challenge is not a 43-character S256).
+At the start (JSON, the browser shows it): `-052` (no `returnUrl` and no
+Admin Portal, or `returnUrl` refused and no portal), `-059` (the challenge is
+not a 43-character S256).
 
 From the exchange (`NorbixError`): `CM-ERRORS-MEMBERSHIP-051` (code used,
 expired or unknown), `-058` (PKCE: `context.Reason` `verifier_missing`,
@@ -192,12 +205,42 @@ m.link_identity("usr_…", code=back.link_code, codeVerifier=link_pkce.code_veri
 
 `link_identity` takes `code` (the link code); `provider` / `providerToken` are gone.
 
-### Native apps
+### Your phone app signs in natively, your server gets the token
 
-This SDK is for servers. An iOS, Android, React Native or Flutter app signs in
-with its own Norbix mobile SDK, in the system browser auth session, with an
-OAuth mode whose Callback URL is the app's own URL (`mode=ios`) — not with
-`return_url`, which must be https.
+When your own iOS / Android app signs in with the provider's SDK (Sign in with
+Apple, Google Sign-In / Credential Manager, Facebook Limited Login, Microsoft,
+Okta) and sends the provider's ID token to your Python server, the server
+trades it for the project JWT with one call:
+
+```python
+result = norbix.api.membership.sign_in_with_id_token(
+    "apple",
+    id_token=body["idToken"],
+    raw_nonce=body["rawNonce"],          # the nonce the app made, when the token carries one
+    given_name=body.get("givenName"),    # Apple only, first sign-in only
+    family_name=body.get("familyName"),
+)
+# same answer as the code exchange: bearerToken, userId, displayName, expiresAt, meta
+```
+
+- Providers: `google`, `apple`, `microsoft`, `facebook`, `okta`. GitHub and X
+  have no ID token: use the browser way above.
+- Facebook on Android: pass `access_token=...` instead of `id_token`.
+- Nonce: the app makes a random value, gives Apple its SHA-256 hex
+  (`request.nonce`) and Google the raw value, and sends the raw value here.
+  `create_nonce()` gives both (`NoncePair(raw_nonce, hashed_nonce)`) if your
+  server hands out the nonce. A token with a nonce works once.
+- Norbix checks the signature, issuer, audience (the integration's client id;
+  for Google also its **native client ids**, the iOS / Android OAuth client ids
+  saved on the Google integration as `nativeClientIds`; for Apple the bundle id
+  or Services ID), expiry and nonce. No credentials are sent.
+- Errors (`NorbixError`): `CM-ERRORS-MEMBERSHIP-063` (token refused,
+  `meta.Reason`), `-049` (provider not offered), `-054` (refused:
+  `email_in_use`, `invite_only`, …).
+- `AsyncNorbix`: `await norbix.api.membership.sign_in_with_id_token(...)`.
+
+An app that uses the browser way instead passes its app link as `return_url`
+(saved in App return addresses); there are no OAuth modes.
 
 ## E-mail address verification
 
