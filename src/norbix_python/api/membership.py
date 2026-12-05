@@ -50,8 +50,13 @@ class MembershipModule:
             bearer_token=bearer_token,
         )
 
-    def save_user_name_user(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
-        """POST /{version}/membership/auth/register/user-name"""
+    def save_user_name_user(self, *, marketing_opt_in: bool | None = None, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """POST /{version}/membership/auth/register/user-name
+
+        ``marketing_opt_in``: the person agreed to news and offers. Leave it out and the person starts with marketing off.
+        """
+        if marketing_opt_in is not None:
+            request["marketingOptIn"] = marketing_opt_in
         return self._transport.send(
             target="api",
             path="/{version}/membership/auth/register/user-name",
@@ -63,8 +68,13 @@ class MembershipModule:
             bearer_token=bearer_token,
         )
 
-    def save_email_user(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
-        """POST /{version}/membership/auth/register/email"""
+    def save_email_user(self, *, marketing_opt_in: bool | None = None, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """POST /{version}/membership/auth/register/email
+
+        ``marketing_opt_in``: the person agreed to news and offers. Leave it out and the person starts with marketing off.
+        """
+        if marketing_opt_in is not None:
+            request["marketingOptIn"] = marketing_opt_in
         return self._transport.send(
             target="api",
             path="/{version}/membership/auth/register/email",
@@ -76,8 +86,13 @@ class MembershipModule:
             bearer_token=bearer_token,
         )
 
-    def save_phone_user(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
-        """POST /{version}/membership/auth/register/phone"""
+    def save_phone_user(self, *, marketing_opt_in: bool | None = None, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """POST /{version}/membership/auth/register/phone
+
+        ``marketing_opt_in``: the person agreed to news and offers. Leave it out and the person starts with marketing off.
+        """
+        if marketing_opt_in is not None:
+            request["marketingOptIn"] = marketing_opt_in
         return self._transport.send(
             target="api",
             path="/{version}/membership/auth/register/phone",
@@ -981,11 +996,15 @@ class MembershipModule:
             bearer_token=bearer_token,
         )
 
-    def finish_invitation(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+    def finish_invitation(self, *, marketing_opt_in: bool | None = None, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
         """POST /{version}/membership/auth/invitation/finish
 
         Finishes an invitation: ``token`` from the invitation email, ``password``, names. Sign-in is optional.
+
+        ``marketing_opt_in``: the person agreed to news and offers. Leave it out and the person starts with marketing off.
         """
+        if marketing_opt_in is not None:
+            request["marketingOptIn"] = marketing_opt_in
         return self._transport.send(
             target="api",
             path="/{version}/membership/auth/invitation/finish",
@@ -1057,8 +1076,13 @@ class AsyncMembershipModule:
             bearer_token=bearer_token,
         )
 
-    async def save_user_name_user(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
-        """POST /{version}/membership/auth/register/user-name"""
+    async def save_user_name_user(self, *, marketing_opt_in: bool | None = None, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """POST /{version}/membership/auth/register/user-name
+
+        ``marketing_opt_in``: the person agreed to news and offers. Leave it out and the person starts with marketing off.
+        """
+        if marketing_opt_in is not None:
+            request["marketingOptIn"] = marketing_opt_in
         return await self._transport.send(
             target="api",
             path="/{version}/membership/auth/register/user-name",
@@ -1070,8 +1094,13 @@ class AsyncMembershipModule:
             bearer_token=bearer_token,
         )
 
-    async def save_email_user(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
-        """POST /{version}/membership/auth/register/email"""
+    async def save_email_user(self, *, marketing_opt_in: bool | None = None, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """POST /{version}/membership/auth/register/email
+
+        ``marketing_opt_in``: the person agreed to news and offers. Leave it out and the person starts with marketing off.
+        """
+        if marketing_opt_in is not None:
+            request["marketingOptIn"] = marketing_opt_in
         return await self._transport.send(
             target="api",
             path="/{version}/membership/auth/register/email",
@@ -1083,8 +1112,13 @@ class AsyncMembershipModule:
             bearer_token=bearer_token,
         )
 
-    async def save_phone_user(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
-        """POST /{version}/membership/auth/register/phone"""
+    async def save_phone_user(self, *, marketing_opt_in: bool | None = None, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """POST /{version}/membership/auth/register/phone
+
+        ``marketing_opt_in``: the person agreed to news and offers. Leave it out and the person starts with marketing off.
+        """
+        if marketing_opt_in is not None:
+            request["marketingOptIn"] = marketing_opt_in
         return await self._transport.send(
             target="api",
             path="/{version}/membership/auth/register/phone",
@@ -1988,11 +2022,15 @@ class AsyncMembershipModule:
             bearer_token=bearer_token,
         )
 
-    async def finish_invitation(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+    async def finish_invitation(self, *, marketing_opt_in: bool | None = None, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
         """POST /{version}/membership/auth/invitation/finish
 
         Finishes an invitation: ``token`` from the invitation email, ``password``, names. Sign-in is optional.
+
+        ``marketing_opt_in``: the person agreed to news and offers. Leave it out and the person starts with marketing off.
         """
+        if marketing_opt_in is not None:
+            request["marketingOptIn"] = marketing_opt_in
         return await self._transport.send(
             target="api",
             path="/{version}/membership/auth/invitation/finish",

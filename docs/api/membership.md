@@ -69,6 +69,23 @@ Access with `norbix.api.membership`.
 | `finish_invitation` | `POST` | `/{version}/membership/auth/invitation/finish` | `optional` |
 | `send_test_password_reset` | `POST` | `/{version}/membership/userauth/password/reset/test` | `project` |
 
+## News and offers at sign-up
+
+`save_email_user`, `save_user_name_user`, `save_phone_user` and
+`finish_invitation` take `marketing_opt_in`: `True` when the person agreed to
+news and offers (for example a ticked box on your sign-up form). Leave it out
+and the person starts with marketing off. E-mails a person needs, like
+password reset or verification, always go.
+
+```python
+m = client.api.membership
+m.save_email_user(email="ana@example.com", password="S3cret-pass!", marketing_opt_in=True)
+m.finish_invitation(token=token, password="S3cret-pass!", marketing_opt_in=False)
+```
+
+The SDK sends `marketingOptIn` only when you pass it. A person who is already
+a contact keeps the choice they made before.
+
 ## Social sign-in and link identity
 
 Project users can sign in with Google, Apple, Microsoft, GitHub, Facebook, X or
