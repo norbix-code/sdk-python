@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import time
 from email.utils import parsedate_to_datetime
-from typing import Any
+from typing import Any, Literal
 
 
 class ErrorItem:
@@ -222,6 +222,88 @@ def is_email_not_verified_error(err: object) -> bool:
     return EMAIL_NOT_VERIFIED_ERROR_CODE in codes
 
 
+#: The answers of the second sign-in step of a project that asks for an e-mailed
+#: code after the password (project setting ``RequireSignInEmailCode``). All are
+#: HTTP 401 on the password sign-in.
+SIGN_IN_CODE_NEEDED_ERROR_CODE = "CM-ERRORS-MEMBERSHIP-USERS-055"
+SIGN_IN_CODE_WRONG_ERROR_CODE = "CM-ERRORS-MEMBERSHIP-USERS-056"
+SIGN_IN_CODE_LOCKED_ERROR_CODE = "CM-ERRORS-MEMBERSHIP-USERS-057"
+SIGN_IN_CODE_TOO_MANY_ERROR_CODE = "CM-ERRORS-MEMBERSHIP-USERS-058"
+SIGN_IN_CODE_CANNOT_SEND_ERROR_CODE = "CM-ERRORS-MEMBERSHIP-USERS-059"
+
+#: What the second sign-in step said:
+#:
+#: - ``code_needed`` — the password was right, a 6-digit code was e-mailed,
+#:   nobody is signed in yet. Ask for the code and send the same user name and
+#:   password again with ``sign_in_code``. The same request without a code sends
+#:   a new one (not within 30 seconds of the last).
+#: - ``wrong_code`` — the code is wrong, used or older than 10 minutes.
+#: - ``locked`` — five wrong codes: code sign-in is locked for 30 minutes.
+#: - ``too_many_codes`` — five codes were sent within 30 minutes.
+#: - ``cannot_send`` — the project cannot send the e-mail right now.
+SignInCodeKind = Literal["code_needed", "wrong_code", "locked", "too_many_codes", "cannot_send"]
+
+_SIGN_IN_CODE_KINDS: dict[str, SignInCodeKind] = {
+    SIGN_IN_CODE_NEEDED_ERROR_CODE: "code_needed",
+    SIGN_IN_CODE_WRONG_ERROR_CODE: "wrong_code",
+    SIGN_IN_CODE_LOCKED_ERROR_CODE: "locked",
+    SIGN_IN_CODE_TOO_MANY_ERROR_CODE: "too_many_codes",
+    SIGN_IN_CODE_CANNOT_SEND_ERROR_CODE: "cannot_send",
+}
+
+
+class SignInCodeError(AuthenticationError):
+    """A password sign-in (``login``) stopped at the second step.
+
+    It is still an :class:`AuthenticationError` (HTTP 401), so older ``except``
+    blocks keep working; :attr:`kind` says which answer it is. For
+    ``code_needed``, :attr:`method` is how the code travels (``EmailCode``) and
+    :attr:`sent_to` is the masked address (``to•••@example.com``) to show the
+    user. The SDK never keeps the password: the app holds it until the code is
+    typed.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        kind: SignInCodeKind,
+        method: str | None = None,
+        sent_to: str | None = None,
+        status: int = 401,
+        code: str = SIGN_IN_CODE_NEEDED_ERROR_CODE,
+        details: dict[str, Any] | None = None,
+        errors: list[ErrorItem] | None = None,
+        body: Any = None,
+        context: dict[str, Any] | None = None,
+        retry_after_seconds: int | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            status=status,
+            code=code,
+            details=details,
+            errors=errors,
+            body=body,
+            context=context,
+            retry_after_seconds=retry_after_seconds,
+        )
+        #: Which answer of the second sign-in step this is.
+        self.kind: SignInCodeKind = kind
+        #: How the code travels. ``EmailCode`` today. Set for ``code_needed``.
+        self.method = method
+        #: The masked address the code went to. Set for ``code_needed``.
+        self.sent_to = sent_to
+
+
+def is_sign_in_code_error(err: object) -> bool:
+    """``True`` when ``err`` is an answer of the second sign-in step.
+
+    The same as ``isinstance(err, SignInCodeError)``.
+    """
+    return isinstance(err, SignInCodeError)
+
+
 def error_from_http(
     *,
     message: str,
@@ -389,13 +471,42 @@ def error_from_body(
         # own code wins whenever the gateway sent one.
         code = f"HTTP_{status}"
 
+    raw = body if body is not None else (text or None)
+
+    if status == 401:
+        kind = next(
+            (
+                _SIGN_IN_CODE_KINDS[c]
+                for c in (code, *(item.error_code for item in items))
+                if c in _SIGN_IN_CODE_KINDS
+            ),
+            None,
+        )
+        if kind is not None:
+            # ``method`` / ``sentTo`` travel in ``responseStatus.meta``.
+            meta = response_status.get("meta")
+            meta = meta if isinstance(meta, dict) else {}
+            return SignInCodeError(
+                message,
+                kind=kind,
+                method=_text(meta.get("method")) or None,
+                sent_to=_text(meta.get("sentTo")) or None,
+                status=status,
+                code=code,
+                details=details,
+                errors=items,
+                body=raw,
+                context=context,
+                retry_after_seconds=retry_after_seconds,
+            )
+
     return error_from_http(
         message=message,
         status=status,
         code=code,
         details=details,
         errors=items,
-        body=body if body is not None else (text or None),
+        body=raw,
         context=context,
         retry_after_seconds=retry_after_seconds,
     )

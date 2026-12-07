@@ -347,6 +347,51 @@ norbix = NorbixApi(project_id="proj_123", on_session_token=save_token)
 norbix.login(LoginCredentials(user_name="alice@team.io", password="secret", remember_me=True))
 ```
 
+### Sign-in code
+
+A project can ask every password sign-in for a 6-digit code sent to the user's
+e-mail address (project setting `RequireSignInEmailCode`:
+`norbix.hub.membership.update_authorization_settings(setting="RequireSignInEmailCode", requireSignInEmailCode=True)`).
+There are no extra routes. The first `login` (right password, no code) raises
+`SignInCodeError` with `kind == "code_needed"`: nobody is signed in, a code is
+in the mailbox, and `sent_to` is the masked address to show. Send the same user
+name and password again with `sign_in_code`. The same call without a code sends
+a new one (nothing new is sent within 30 seconds). The SDK never keeps the
+password: hold it in memory only while the code screen is open. `Norbix` and
+`AsyncNorbix` work the same way.
+
+```python
+from norbix_python import LoginCredentials, SignInCodeError
+
+try:
+    norbix.login(LoginCredentials(user_name="tom.baker@bookclub.example", password=password))
+except SignInCodeError as exc:
+    # exc.kind: "code_needed" | "wrong_code" | "locked" | "too_many_codes" | "cannot_send"
+    if exc.kind != "code_needed":
+        raise
+    show_code_screen(exc.sent_to)  # "to•••@bookclub.example"
+
+# later, with the code the user typed:
+norbix.login(
+    LoginCredentials(user_name="tom.baker@bookclub.example", password=password, sign_in_code="123456")
+)
+```
+
+`SignInCodeError` is an `AuthenticationError` (HTTP 401), so an older
+`except AuthenticationError` still catches it. The code is sent as
+`meta.signInCode`, next to any `meta` you pass. The five codes are exported as
+`SIGN_IN_CODE_NEEDED_ERROR_CODE`, `SIGN_IN_CODE_WRONG_ERROR_CODE`,
+`SIGN_IN_CODE_LOCKED_ERROR_CODE`, `SIGN_IN_CODE_TOO_MANY_ERROR_CODE` and
+`SIGN_IN_CODE_CANNOT_SEND_ERROR_CODE`.
+
+| `kind` | gateway code (HTTP 401) | what to do |
+| --- | --- | --- |
+| `code_needed` | `CM-ERRORS-MEMBERSHIP-USERS-055` | ask for the code; `method` is `EmailCode`, `sent_to` the masked address |
+| `wrong_code` | `…-056` | wrong, used or older than 10 minutes: let the user type again or ask for a new code |
+| `locked` | `…-057` | five wrong codes: code sign-in is locked for 30 minutes |
+| `too_many_codes` | `…-058` | five codes sent within 30 minutes: wait before asking for another |
+| `cannot_send` | `…-059` | the project cannot send the e-mail right now |
+
 Social sign-in (Google, Apple, Microsoft, GitHub, Facebook, X, Okta) and linking a provider to the signed-in user: `api.membership.begin_social_sign_in` / `complete_social_sign_in` (the server-side pair), `social_sign_in_url`, `exchange_social_sign_in_code`, `start_link_identity` and `link_identity`. A server that receives an ID token from its own phone app (Sign in with Apple, Google, Facebook, Microsoft, Okta) calls `api.membership.sign_in_with_id_token` (`create_nonce()` makes the nonce pair). No OAuth modes: the browser way takes `return_url` (an allowed origin or one of the app return addresses, `hub.membership.update_app_return_urls`). See [docs/api/membership.md](docs/api/membership.md#social-sign-in-and-link-identity).
 
 E-mail address verification for e-mail + password users: `api.membership.verify_email_address(token)` and `resend_email_address_verification(email)` (public, no token); a sign-in refused because the address is not verified is told apart with `is_email_not_verified_error(err)` (`EMAIL_NOT_VERIFIED_ERROR_CODE`). See [docs/api/membership.md](docs/api/membership.md#e-mail-address-verification).
