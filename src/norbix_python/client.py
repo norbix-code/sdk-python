@@ -42,6 +42,22 @@ class LoginCredentials(BaseModel):
     # False: the session slides 12 hours. True: it slides 30 days. Never past
     # 90 days from sign-in. Always sent.
     remember_me: bool = Field(default=False, alias="rememberMe")
+    # The 6-digit code of the second sign-in step, for a project that asks for
+    # an e-mailed code after the password. The first login (no code) raises
+    # SignInCodeError (kind "code_needed"); send the same user name and password
+    # again with the code. Sent as meta.signInCode, never at the top level.
+    sign_in_code: str | None = Field(default=None, alias="signInCode", exclude=True)
+    # Extra values for the sign-in request's meta. Left out when None.
+    meta: dict[str, str] | None = None
+
+
+def _login_payload(credentials: LoginCredentials) -> dict[str, Any]:
+    """The /auth body. Without a sign-in code it is the same as before the code existed."""
+    payload = credentials.model_dump(by_alias=True, exclude_none=True)
+    payload.setdefault("provider", "credentials")
+    if credentials.sign_in_code:
+        payload["meta"] = {**(credentials.meta or {}), "signInCode": credentials.sign_in_code}
+    return payload
 
 
 def _build_config(
@@ -111,8 +127,15 @@ class _AuthMixin:
     _transport: Transport
 
     def login(self, credentials: LoginCredentials) -> dict[str, Any]:
-        payload = credentials.model_dump(by_alias=True, exclude_none=True)
-        payload.setdefault("provider", "credentials")
+        """Sign a user in with a password and keep the bearer token.
+
+        A project that asks for an e-mailed code after the password answers the
+        first call with ``SignInCodeError`` (``kind == "code_needed"``,
+        ``sent_to``): nobody is signed in yet. Call again with the same user name
+        and password plus ``sign_in_code``. The same call without a code sends a
+        new one. The SDK never keeps the credentials.
+        """
+        payload = _login_payload(credentials)
         result = self._transport.send(
             target="api",
             path="/auth",
@@ -428,8 +451,15 @@ class AsyncNorbix:
         await self.aclose()
 
     async def login(self, credentials: LoginCredentials) -> dict[str, Any]:
-        payload = credentials.model_dump(by_alias=True, exclude_none=True)
-        payload.setdefault("provider", "credentials")
+        """Sign a user in with a password and keep the bearer token.
+
+        A project that asks for an e-mailed code after the password answers the
+        first call with ``SignInCodeError`` (``kind == "code_needed"``,
+        ``sent_to``): nobody is signed in yet. Call again with the same user name
+        and password plus ``sign_in_code``. The same call without a code sends a
+        new one. The SDK never keeps the credentials.
+        """
+        payload = _login_payload(credentials)
         result = await self._transport.send(
             target="api",
             path="/auth",
