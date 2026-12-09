@@ -6,6 +6,9 @@ backend starts a run, reads runs and their logs, resumes by key, retries a
 failed step and stops a run on the same host (the api twins, as in sdk-ts). The Hub
 twins of these routes are on ``hub.code``. Workflows are in beta; bugs may
 occur.
+
+A signed-in project user also calls an installed Marketplace function here
+(``invoke_marketplace_function``, as in sdk-ts 4.90.0).
 """
 
 from __future__ import annotations
@@ -197,6 +200,25 @@ class CodeModule:
             bearer_token=bearer_token,
         )
 
+    def invoke_marketplace_function(self, function_view_id: str, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """POST /{version}/code/marketplace/functions/{FunctionViewId}/invoke
+
+        Call an installed Marketplace function (``func_…``) as the signed-in project user; body
+        ``payload``. Answers in the same request: ``{isSuccess, output, vendorRequestId}``. Over a
+        built-in's per-user limit it raises ``RateLimitError`` (429, ``CM-ERRORS-MARKETPLACE-055``,
+        ``retry_after_seconds``); the POST is never resent.
+        """
+        return self._transport.send(
+            target="api",
+            path="/{version}/code/marketplace/functions/{FunctionViewId}/invoke",
+            method="POST",
+            path_params={"FunctionViewId": function_view_id},
+            request=request,
+            scope="project",
+            timeout=timeout,
+            bearer_token=bearer_token,
+        )
+
 
 class AsyncCodeModule:
     def __init__(self, transport: AsyncTransport) -> None:
@@ -374,6 +396,25 @@ class AsyncCodeModule:
             path="/{version}/code/workflows/runs/{RunId}/cancel",
             method="POST",
             path_params={"RunId": run_id},
+            request=request,
+            scope="project",
+            timeout=timeout,
+            bearer_token=bearer_token,
+        )
+
+    async def invoke_marketplace_function(self, function_view_id: str, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """POST /{version}/code/marketplace/functions/{FunctionViewId}/invoke
+
+        Call an installed Marketplace function (``func_…``) as the signed-in project user; body
+        ``payload``. Answers in the same request: ``{isSuccess, output, vendorRequestId}``. Over a
+        built-in's per-user limit it raises ``RateLimitError`` (429, ``CM-ERRORS-MARKETPLACE-055``,
+        ``retry_after_seconds``); the POST is never resent.
+        """
+        return await self._transport.send(
+            target="api",
+            path="/{version}/code/marketplace/functions/{FunctionViewId}/invoke",
+            method="POST",
+            path_params={"FunctionViewId": function_view_id},
             request=request,
             scope="project",
             timeout=timeout,
