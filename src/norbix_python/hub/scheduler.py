@@ -93,6 +93,9 @@ class SchedulerModule:
         The task's latest runs, newest first; query ``take`` (1-50, default 10).
         Each run has ``outcome`` (``"Fired"``, ``"Failed"``, ``"Skipped"``) and, on a
         failed or skipped run, a ``reason`` code (``run-failed``, ``module-disabled``, ...).
+        A ``WebhookCall`` run also has ``answer``: the receiver's answer on the latest try
+        (``destinationId``, ``statusCode``, ``body``, ``detail``, ``try``, ``delivered``,
+        ``final``, ``nextTryAtUnix``, ``durationMs``, ``atUtc``, ``atUnix``).
         """
         return self._transport.send(
             target="hub",
@@ -130,8 +133,9 @@ class SchedulerModule:
         source's audience fields), ``SmsCampaign`` / ``PushCampaign`` alike,
         ``{"type": "CodeFunctionalCall", "functionRef": {"integrationId", "functionId", "qualifier"},
         "invocationType": "Sync" | "Async", "config": "<json>", "mappedTokens": [...]}`` (call a
-        cloud function) or ``{"type": "WorkflowCall", "workflowRef": "wf_...", "payload": {"k": "v"}}``
-        (start a workflow). See docs/hub/scheduler.md.
+        cloud function), ``{"type": "WorkflowCall", "workflowRef": "wf_...", "payload": {"k": "v"}}``
+        (start a workflow) or ``{"type": "WebhookCall", "destinationId": "whd_...", "payload": {"k": "v"}}``
+        (call one of the project's webhook destinations). See docs/hub/scheduler.md.
         """
         return self._transport.send(
             target="hub",
@@ -233,6 +237,9 @@ class AsyncSchedulerModule:
         The task's latest runs, newest first; query ``take`` (1-50, default 10).
         Each run has ``outcome`` (``"Fired"``, ``"Failed"``, ``"Skipped"``) and, on a
         failed or skipped run, a ``reason`` code (``run-failed``, ``module-disabled``, ...).
+        A ``WebhookCall`` run also has ``answer``: the receiver's answer on the latest try
+        (``destinationId``, ``statusCode``, ``body``, ``detail``, ``try``, ``delivered``,
+        ``final``, ``nextTryAtUnix``, ``durationMs``, ``atUtc``, ``atUnix``).
         """
         return await self._transport.send(
             target="hub",
@@ -270,8 +277,9 @@ class AsyncSchedulerModule:
         source's audience fields), ``SmsCampaign`` / ``PushCampaign`` alike,
         ``{"type": "CodeFunctionalCall", "functionRef": {"integrationId", "functionId", "qualifier"},
         "invocationType": "Sync" | "Async", "config": "<json>", "mappedTokens": [...]}`` (call a
-        cloud function) or ``{"type": "WorkflowCall", "workflowRef": "wf_...", "payload": {"k": "v"}}``
-        (start a workflow). See docs/hub/scheduler.md.
+        cloud function), ``{"type": "WorkflowCall", "workflowRef": "wf_...", "payload": {"k": "v"}}``
+        (start a workflow) or ``{"type": "WebhookCall", "destinationId": "whd_...", "payload": {"k": "v"}}``
+        (call one of the project's webhook destinations). See docs/hub/scheduler.md.
         """
         return await self._transport.send(
             target="hub",
