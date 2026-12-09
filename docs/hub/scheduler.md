@@ -34,9 +34,9 @@ norbix.hub.scheduler.enable_scheduler()
 
 The gateway runs `EmailCampaign`, `SmsCampaign`, `PushCampaign`,
 `CodeFunctionalCall` (call a cloud function), `MarketplaceFunctionCall` and
-`WorkflowCall` (start a workflow) tasks; `WebhookCall` is in the type list but
-refused on save. The email task is below; the Code and Workflow bodies follow
-it.
+`WorkflowCall` (start a workflow) and `WebhookCall` (call one of the
+project's webhook destinations) tasks. The email task is below; the Code,
+Workflow and Webhook bodies follow it.
 
 The body:
 
@@ -126,7 +126,23 @@ task={
 ```
 
 The run acts as the workflow's own execution identity; the initiator needs
-`code:execute` on the workflow. Both bodies are asserted in
+`code:execute` on the workflow.
+
+### Call a web address on a cron ("Webhook call")
+
+```python
+task={
+    "type": "WebhookCall",
+    "destinationId": "whd_7Hq2LmP9xVc4RtY8nB3kZ1",  # a webhook destination of the project (required)
+    "payload": {"job": "cleanup"},                 # strings only: sent as data.payload
+}
+```
+
+Each fire POSTs the normal Norbix webhook envelope (event
+`scheduler.task.fired`, signed with the project's webhook secret) to that one
+destination; it need not subscribe to an event. A refused or failed call is
+retried 5 times over about 40 minutes. The receiver's answer shows on the
+task's runs (below). The three bodies are asserted in
 `tests/hub/test_scheduler_task_bodies.py`.
 
 ## Read tasks
@@ -146,6 +162,20 @@ one = norbix.hub.scheduler.get_scheduler_task(id="tsk_123")
 runs = norbix.hub.scheduler.get_scheduler_task_runs(id="tsk_123", take=20)
 for run in runs["runs"]:  # newest first
     print(run["atUtc"], run["outcome"], run.get("reason"))  # "Fired" | "Failed" | "Skipped"
+```
+
+A `WebhookCall` run also carries `answer`: what the receiver answered on the
+latest try — `destinationId`, `statusCode` (absent when it did not answer),
+`body` (first 500 characters), `detail`, `try` (1–5; 0 when no call was made),
+`delivered` (a 2xx), `final` (no further try), `nextTryAtUnix`, `durationMs`,
+`atUtc`, `atUnix`. A call given up turns the run to `Failed` with reason
+`webhook-refused` (a 4xx) or `webhook-not-delivered`.
+
+```python
+for run in runs["runs"]:
+    answer = run.get("answer")
+    if answer:
+        print(answer["statusCode"], answer["delivered"], answer["final"], answer.get("body"))
 ```
 
 ## Pause, resume, delete
