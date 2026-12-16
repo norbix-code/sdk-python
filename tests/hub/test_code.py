@@ -432,6 +432,9 @@ def test_save_marketplace_integration_carries_the_composio_key_in_the_body() -> 
     )
     assert transport.last_request is not None
     body = json.loads(transport.last_request["body"])
+    # The gateway reads the listing from SaveMarketplaceIntegration.Integration; the key fields are top-level.
+    assert body["integration"] == {"listingViewId": "ml_composio_gmail_v1"}
+    assert "listingViewId" not in body
     assert body["composioApiKey"] == "placeholder-not-a-key"
     assert body["composioIntegrationName"] == "Composio"
     assert "composioApiKey" not in transport.last_request["url"]
