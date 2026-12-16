@@ -29,7 +29,7 @@ Integration ids look like `int_…`.
 
 ## Marketplace
 
-The 29 routes of the gateway contract `Code.Marketplace.md` §14: the catalog
+The 31 routes of the gateway contract `Code.Marketplace.md` §14: the catalog
 of listings, the installed connections (integration ids look like `int_…`),
 their secrets and token mappings, and the functions added on a connection
 (`func_…`). Every method, its verb, path, query and body are asserted in
@@ -37,12 +37,12 @@ their secrets and token mappings, and the functions added on a connection
 
 | Method | Verb | Path | Scope | Parameters go in |
 | --- | --- | --- | --- | --- |
-| `get_marketplace_listings` | `GET` | `/{version}/code/marketplace/listings` | `project` | query: `categories`, `transports`, `search`, `officialOnly`, `tags`, `kind` (`Connector` default, `Workflow`) |
+| `get_marketplace_listings` | `GET` | `/{version}/code/marketplace/listings` | `project` | query: `categories`, `transports`, `sources` (`Norbix`, `Mcp`, `Composio`), `search`, `officialOnly`, `tags`, `kind` (`Connector` default, `Workflow`) |
 | `install_marketplace_workflow` | `POST` | `/{version}/code/marketplace/listings/{ListingViewId}/install-workflow` | `project` | Beta: saves a draft, nothing runs. path: `listing_view_id`; body: `references`, `name`, `executionIdentityId` |
 | `get_marketplace_listing_function_tokens` | `GET` | `/{version}/code/marketplace/listings/{ListingViewId}/functions/{FunctionKey}/tokens` | `project` | path: `listing_view_id`, `function_key` |
 | `get_marketplace_integrations` | `GET` | `/{version}/code/marketplace/integrations` | `project` | — |
 | `get_marketplace_integration` | `GET` | `/{version}/code/marketplace/integrations/{IntegrationViewId}` | `project` | path: `integration_view_id` |
-| `save_marketplace_integration` | `POST` | `/{version}/code/marketplace/integrations` | `project` | JSON body: `integration`, `secrets` |
+| `save_marketplace_integration` | `POST` | `/{version}/code/marketplace/integrations` | `project` | JSON body: `integration`, `secrets`; Composio listings: `composioApiKey` (write-only, never read back) or an existing Composio Code integration, `composioIntegrationName` |
 | `delete_marketplace_integration` | `DELETE` | `/{version}/code/marketplace/integrations/{IntegrationViewId}` | `project` | path: `integration_view_id` |
 | `enable_marketplace_integration` | `POST` | `/{version}/code/marketplace/integrations/{IntegrationViewId}/enable` | `project` | path: `integration_view_id` |
 | `disable_marketplace_integration` | `POST` | `/{version}/code/marketplace/integrations/{IntegrationViewId}/disable` | `project` | path: `integration_view_id` |
@@ -65,14 +65,40 @@ their secrets and token mappings, and the functions added on a connection
 | `replace_marketplace_integration_secrets` | `PUT` | `/{version}/code/marketplace/integrations/{IntegrationViewId}/secrets` | `project` | path: `integration_view_id`; JSON body: `secrets` |
 | `reveal_marketplace_integration_secrets` | `POST` | `/{version}/code/marketplace/integrations/{IntegrationViewId}/secrets/reveal` | `project` | path: `integration_view_id` |
 | `set_marketplace_integration_token_mappings` | `PUT` | `/{version}/code/marketplace/integrations/{IntegrationViewId}/token-mappings` | `project` | path: `integration_view_id`; JSON body: `tokenMappings` |
-| `get_marketplace_function_catalog` | `GET` | `/{version}/code/marketplace/integrations/{IntegrationViewId}/catalog` | `project` | path: `integration_view_id` |
+| `get_marketplace_function_catalog` | `GET` | `/{version}/code/marketplace/integrations/{IntegrationViewId}/catalog` | `project` | path: `integration_view_id`; query: `pageSize`, `startingAfter`, `prefix`; returns `hasMore` |
 | `get_marketplace_function_runs` | `GET` | `/{version}/code/marketplace/functions/runs` | `project` | query: exactly one of `functionId` / `triggerId` / `taskId`, `limit` (1–50, default 20); newest first |
+| `get_marketplace_categories` | `GET` | `/{version}/code/marketplace/categories` | `project` | returns `totalListings` and `categories` (one per capability key: `email`, `crm`, `database` …) |
+| `discover_marketplace` | `GET` | `/{version}/code/marketplace/discover` | `project` | query: exactly one of `category` / `vendor`, `pageSize`, `startingAfter`; returns `ready`, `onConnection`, `notConnected`, `hasMore`, `startingAfter` |
 
 ```python
 listings = norbix.hub.code.get_marketplace_listings(search="slack")
 runs = norbix.hub.code.get_marketplace_function_runs(triggerId="trg_…", limit=5)
 result = norbix.hub.code.invoke_marketplace_function("func_…", payload={"text": "Order shipped"})
 ```
+
+### Composio listings and discovery
+
+Composio toolkits (Gmail, HubSpot, Jira …) are Code Marketplace listings with
+`source == "Composio"` and a `sourceRef` (`toolkit`, `version`, `toolsCount`).
+They run with your own Composio key, kept in one Composio Code integration.
+
+```python
+cats = norbix.hub.code.get_marketplace_categories()
+found = norbix.hub.code.discover_marketplace(category="email", pageSize=20)
+# found["ready"]: can run now; found["onConnection"]: enabled, needs sign-in or a function;
+# found["notConnected"]: enable first. Next page: startingAfter=found["startingAfter"].
+composio = norbix.hub.code.get_marketplace_listings(sources=["Composio"], search="gmail")
+norbix.hub.code.save_marketplace_integration(
+    integration={"listingViewId": "ml_composio_gmail_v1"},
+    composioApiKey=key_from_env,          # write-only; or reuse an existing Composio integration
+    composioIntegrationName="Composio",
+)
+tools = norbix.hub.code.get_marketplace_function_catalog("int_…", pageSize=25, prefix="GMAIL_")
+```
+
+The Code integration itself can also be saved directly with provider `Composio`
+(`save_code_integration(integration={"provider": "Composio", …})`). Never put the
+key in a URL, a log line or source code.
 
 ### Marketplace function runs and their details
 

@@ -302,6 +302,8 @@ MARKETPLACE_CASES: list[FunctionCase] = [
     ("set_marketplace_integration_token_mappings", "PUT", "/v3/code/marketplace/integrations/int_6Qp1dW2kRm8NsT4vYc0Hb/token-mappings", None, {'tokenMappings': [{'key': 'channel', 'value': '#orders', 'resolver': 'Custom'}]}, lambda m: m.set_marketplace_integration_token_mappings("int_6Qp1dW2kRm8NsT4vYc0Hb", tokenMappings=[{'key': 'channel', 'value': '#orders', 'resolver': 'Custom'}])),
     ("get_marketplace_function_catalog", "GET", "/v3/code/marketplace/integrations/int_6Qp1dW2kRm8NsT4vYc0Hb/catalog", None, None, lambda m: m.get_marketplace_function_catalog("int_6Qp1dW2kRm8NsT4vYc0Hb")),
     ("get_marketplace_function_runs", "GET", "/v3/code/marketplace/functions/runs", {'triggerId': ['trg_1p4R3gTobGZpD6fXvHT4rd'], 'limit': ['5']}, None, lambda m: m.get_marketplace_function_runs(triggerId='trg_1p4R3gTobGZpD6fXvHT4rd', limit=5)),
+    ("get_marketplace_categories", "GET", "/v3/code/marketplace/categories", None, None, lambda m: m.get_marketplace_categories()),
+    ("discover_marketplace", "GET", "/v3/code/marketplace/discover", {'category': ['email'], 'pageSize': ['20'], 'startingAfter': ['tok_2']}, None, lambda m: m.discover_marketplace(category='email', pageSize=20, startingAfter='tok_2')),
 ]
 
 
@@ -364,12 +366,83 @@ def test_marketplace_listings_sends_kind_in_the_query() -> None:
 
 
 def test_marketplace_surface_size() -> None:
-    """30 marketplace routes in the gateway (Code.Marketplace.md §14; 24 = MCP tool catalog, 25–27 = connection access, 28 = OAuth sign-in start, 30 = OAuth sign-out; 29, the callback, is not in the metadata). A new one changes this count."""
-    assert len(MARKETPLACE_CASES) == 30
-    assert len({case[0] for case in MARKETPLACE_CASES}) == 30
+    """32 marketplace routes in the gateway (Code.Marketplace.md §14; 24 = MCP tool catalog, 25–27 = connection access, 28 = OAuth sign-in start, 30 = OAuth sign-out; 29, the callback, is not in the metadata; 31 = categories, 32 = discover, campaign feat/composio). A new one changes this count."""
+    assert len(MARKETPLACE_CASES) == 32
+    assert len({case[0] for case in MARKETPLACE_CASES}) == 32
     client, _ = make_client()
     for name, *_ in MARKETPLACE_CASES:
         assert callable(getattr(client.hub.code, name)), name
+
+
+# --- Composio listings and discovery (gateway campaign feat/composio) ------
+
+
+def _answering_client(answer: dict[str, Any]) -> tuple[Any, list[httpx.Request]]:
+    from norbix_python import Norbix
+
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=answer)
+
+    client = Norbix(project_id="test-project", bearer_token="test-token", http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+    return client, seen
+
+
+def test_get_marketplace_categories_returns_the_category_counts() -> None:
+    client, seen = _answering_client({"totalListings": 3, "categories": [{"key": "email", "listings": 2}]})
+    result = client.hub.code.get_marketplace_categories()
+    assert len(seen) == 1
+    assert seen[0].method == "GET"
+    assert seen[0].url.path == "/v3/code/marketplace/categories"
+    assert result["categories"][0]["key"] == "email"
+
+
+def test_discover_marketplace_by_vendor_returns_the_three_groups() -> None:
+    client, seen = _answering_client({"ready": [], "onConnection": [{"listingViewId": "ml_composio_gmail_v1"}], "notConnected": [], "hasMore": False})
+    result = client.hub.code.discover_marketplace(vendor="gmail")
+    assert len(seen) == 1
+    assert seen[0].method == "GET"
+    assert seen[0].url.path == "/v3/code/marketplace/discover"
+    assert parse_qs(seen[0].url.query.decode()) == {"vendor": ["gmail"]}
+    assert result["onConnection"][0]["listingViewId"] == "ml_composio_gmail_v1"
+
+
+def test_marketplace_listings_filters_by_source() -> None:
+    client, transport = make_client()
+    client.hub.code.get_marketplace_listings(sources=["Composio", "Mcp"])
+    assert transport.last_request is not None
+    assert parse_qs(urlparse(transport.last_request["url"]).query) == {"sources": ["Composio", "Mcp"]}
+
+
+def test_marketplace_function_catalog_pages_with_prefix() -> None:
+    client, transport = make_client()
+    client.hub.code.get_marketplace_function_catalog("int_6Qp1dW2kRm8NsT4vYc0Hb", pageSize=25, startingAfter="GMAIL_FETCH_EMAILS", prefix="GMAIL_")
+    assert transport.last_request is not None
+    assert parse_qs(urlparse(transport.last_request["url"]).query) == {"pageSize": ["25"], "startingAfter": ["GMAIL_FETCH_EMAILS"], "prefix": ["GMAIL_"]}
+
+
+def test_save_marketplace_integration_carries_the_composio_key_in_the_body() -> None:
+    client, transport = make_client()
+    client.hub.code.save_marketplace_integration(
+        integration={"listingViewId": "ml_composio_gmail_v1"},
+        composioApiKey="placeholder-not-a-key",
+        composioIntegrationName="Composio",
+    )
+    assert transport.last_request is not None
+    body = json.loads(transport.last_request["body"])
+    assert body["composioApiKey"] == "placeholder-not-a-key"
+    assert body["composioIntegrationName"] == "Composio"
+    assert "composioApiKey" not in transport.last_request["url"]
+
+
+def test_save_code_integration_accepts_the_composio_provider() -> None:
+    client, transport = make_client()
+    client.hub.code.save_code_integration(integration={"provider": "Composio", "name": "Composio", "composio": {"apiKey": "placeholder-not-a-key"}})
+    assert transport.last_request is not None
+    body = json.loads(transport.last_request["body"])
+    assert body["integration"]["provider"] == "Composio"
 
 
 RUNS_PATH = "/v3/code/marketplace/functions/runs"

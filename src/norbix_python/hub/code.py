@@ -536,6 +536,32 @@ class CodeModule:
             bearer_token=bearer_token,
         )
 
+    def get_marketplace_categories(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """GET /{version}/code/marketplace/categories — the capability categories (email, crm, database …) with how many listings the host shows in each; returns `totalListings` and `categories` (`key`, `name`, `listings`, `ready`)."""
+        return self._transport.send(
+            target="hub",
+            path="/{version}/code/marketplace/categories",
+            method="GET",
+            path_params={},
+            request=request,
+            scope="project",
+            timeout=timeout,
+            bearer_token=bearer_token,
+        )
+
+    def discover_marketplace(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """GET /{version}/code/marketplace/discover — what the project can use for one need. Pass exactly one of `category` (a key from get_marketplace_categories) or `vendor`, plus `pageSize` and `startingAfter` (the token of the previous page). Returns `ready`, `onConnection`, `notConnected` (Norbix, MCP and Composio listings), `hasMore` and `startingAfter`."""
+        return self._transport.send(
+            target="hub",
+            path="/{version}/code/marketplace/discover",
+            method="GET",
+            path_params={},
+            request=request,
+            scope="project",
+            timeout=timeout,
+            bearer_token=bearer_token,
+        )
+
     def get_code_functions(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
         """GET /{version}/code/functions"""
         return self._transport.send(
@@ -1613,6 +1639,32 @@ class AsyncCodeModule:
         return await self._transport.send(
             target="hub",
             path="/{version}/code/marketplace/functions/runs",
+            method="GET",
+            path_params={},
+            request=request,
+            scope="project",
+            timeout=timeout,
+            bearer_token=bearer_token,
+        )
+
+    async def get_marketplace_categories(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """GET /{version}/code/marketplace/categories — the capability categories (email, crm, database …) with how many listings the host shows in each; returns `totalListings` and `categories` (`key`, `name`, `listings`, `ready`)."""
+        return await self._transport.send(
+            target="hub",
+            path="/{version}/code/marketplace/categories",
+            method="GET",
+            path_params={},
+            request=request,
+            scope="project",
+            timeout=timeout,
+            bearer_token=bearer_token,
+        )
+
+    async def discover_marketplace(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """GET /{version}/code/marketplace/discover — what the project can use for one need. Pass exactly one of `category` (a key from get_marketplace_categories) or `vendor`, plus `pageSize` and `startingAfter` (the token of the previous page). Returns `ready`, `onConnection`, `notConnected` (Norbix, MCP and Composio listings), `hasMore` and `startingAfter`."""
+        return await self._transport.send(
+            target="hub",
+            path="/{version}/code/marketplace/discover",
             method="GET",
             path_params={},
             request=request,
