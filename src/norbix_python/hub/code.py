@@ -537,7 +537,7 @@ class CodeModule:
         )
 
     def get_marketplace_categories(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
-        """GET /{version}/code/marketplace/categories — the capability categories (email, crm, database …) with how many listings the host shows in each; returns `totalListings` and `categories` (`key`, `name`, `listings`, `ready`)."""
+        """GET /{version}/code/marketplace/categories — the capability categories (email, crm, database …) with how many listings the host shows in each; returns `totalListings` and `categories` (`key`, `title`, `description`, `listings`, `connected`, `ready`)."""
         return self._transport.send(
             target="hub",
             path="/{version}/code/marketplace/categories",
@@ -1648,7 +1648,7 @@ class AsyncCodeModule:
         )
 
     async def get_marketplace_categories(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
-        """GET /{version}/code/marketplace/categories — the capability categories (email, crm, database …) with how many listings the host shows in each; returns `totalListings` and `categories` (`key`, `name`, `listings`, `ready`)."""
+        """GET /{version}/code/marketplace/categories — the capability categories (email, crm, database …) with how many listings the host shows in each; returns `totalListings` and `categories` (`key`, `title`, `description`, `listings`, `connected`, `ready`)."""
         return await self._transport.send(
             target="hub",
             path="/{version}/code/marketplace/categories",
