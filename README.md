@@ -223,6 +223,23 @@ Details: [docs/hub/triggers.md](./docs/hub/triggers.md),
 [docs/hub/sms.md](./docs/hub/sms.md), [docs/hub/push.md](./docs/hub/push.md),
 [docs/hub/account.md](./docs/hub/account.md).
 
+## Composio listings and discovery
+
+The Code Marketplace also lists Composio toolkits (Gmail, HubSpot, Jira …).
+Find what fits a need, then enable it with your own Composio key:
+
+```python
+cats = norbix.hub.code.get_marketplace_categories()            # totalListings + categories
+found = norbix.hub.code.discover_marketplace(category="email")  # ready / onConnection / notConnected
+norbix.hub.code.get_marketplace_listings(sources=["Composio"])
+norbix.hub.code.save_marketplace_integration(
+    integration={"listingViewId": "ml_composio_gmail_v1"},
+    composioApiKey=os.environ["COMPOSIO_API_KEY"],  # write-only, never read back
+)
+```
+
+Details: [docs/hub/code.md](docs/hub/code.md#composio-listings-and-discovery).
+
 ## Cloud functions
 
 Norbix does not host code: a trigger, a scheduler task or a manual call runs a
