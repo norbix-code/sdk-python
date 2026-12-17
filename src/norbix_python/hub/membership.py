@@ -390,7 +390,11 @@ class MembershipModule:
         )
 
     def get_all_contacts(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
-        """GET /{version}/membership/users"""
+        """GET /{version}/membership/users
+
+        Lists the contacts page by page; ``ids`` (exact ``ct_…`` / ``usr_…`` ids, at most 200, one query
+        entry each) names the ids a screen shows in one call.
+        """
         return self._transport.send(
             target="hub",
             path="/{version}/membership/users",
@@ -1136,7 +1140,11 @@ class AsyncMembershipModule:
         )
 
     async def get_all_contacts(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
-        """GET /{version}/membership/users"""
+        """GET /{version}/membership/users
+
+        Lists the contacts page by page; ``ids`` (exact ``ct_…`` / ``usr_…`` ids, at most 200, one query
+        entry each) names the ids a screen shows in one call.
+        """
         return await self._transport.send(
             target="hub",
             path="/{version}/membership/users",

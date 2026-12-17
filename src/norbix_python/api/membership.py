@@ -805,7 +805,7 @@ class MembershipModule:
     def get_all_contacts(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
         """GET /{version}/membership/users
 
-        Lists the contacts (users) page by page: ``startingAfter``, ``pageSize``, ``search``, ``email``, ``userName``, ``statuses``, ``types``, ``roleNames``, ``tags`` go on the query. Served by the API host too, for project API keys.
+        Lists the contacts (users) page by page: ``startingAfter``, ``pageSize``, ``search``, ``email``, ``userName``, ``statuses``, ``types``, ``roleNames``, ``tags``, ``ids`` go on the query. ``ids``: exact contact ids (``ct_…``) or login ids (``usr_…``), at most 200, one query entry each — names for the ids a screen shows in one call. Served by the API host too, for project API keys.
         """
         return self._transport.send(
             target="api",
@@ -1831,7 +1831,7 @@ class AsyncMembershipModule:
     async def get_all_contacts(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
         """GET /{version}/membership/users
 
-        Lists the contacts (users) page by page: ``startingAfter``, ``pageSize``, ``search``, ``email``, ``userName``, ``statuses``, ``types``, ``roleNames``, ``tags`` go on the query. Served by the API host too, for project API keys.
+        Lists the contacts (users) page by page: ``startingAfter``, ``pageSize``, ``search``, ``email``, ``userName``, ``statuses``, ``types``, ``roleNames``, ``tags``, ``ids`` go on the query. ``ids``: exact contact ids (``ct_…``) or login ids (``usr_…``), at most 200, one query entry each — names for the ids a screen shows in one call. Served by the API host too, for project API keys.
         """
         return await self._transport.send(
             target="api",
