@@ -232,6 +232,7 @@ Find what fits a need, then enable it with your own Composio key:
 cats = norbix.hub.code.get_marketplace_categories()            # totalListings + categories
 found = norbix.hub.code.discover_marketplace(category="email")  # ready / onConnection / notConnected
 norbix.hub.code.get_marketplace_listings(sources=["Composio"])
+norbix.hub.code.get_marketplace_listing_tools("ml_composio_gmail_v1", prefix="GMAIL_")  # tools before connecting: tools / total / hasMore
 norbix.hub.code.save_marketplace_integration(
     integration={"listingViewId": "ml_composio_gmail_v1"},
     composioApiKey=os.environ["COMPOSIO_API_KEY"],  # write-only, never read back
