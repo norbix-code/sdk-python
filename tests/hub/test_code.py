@@ -275,6 +275,7 @@ MARKETPLACE_CASES: list[FunctionCase] = [
     ("get_marketplace_listings", "GET", "/v3/code/marketplace/listings", {'search': ['slack']}, None, lambda m: m.get_marketplace_listings(search='slack')),
     ("install_marketplace_workflow", "POST", "/v3/code/marketplace/listings/ml_workflow_order_thanks_v1/install-workflow", None, {'name': 'Thanks', 'references': {'orders': 'orders', 'emailIntegration': 'int_1'}}, lambda m: m.install_marketplace_workflow("ml_workflow_order_thanks_v1", name='Thanks', references={'orders': 'orders', 'emailIntegration': 'int_1'})),
     ("get_marketplace_listing_function_tokens", "GET", "/v3/code/marketplace/listings/ml_slack_v1/functions/slack.post-message/tokens", None, None, lambda m: m.get_marketplace_listing_function_tokens("ml_slack_v1", "slack.post-message")),
+    ("get_marketplace_listing_tools", "GET", "/v3/code/marketplace/listings/ml_composio_gmail/tools", {'pageSize': ['50'], 'startingAfter': ['GMAIL_A'], 'prefix': ['gmail_fetch']}, None, lambda m: m.get_marketplace_listing_tools("ml_composio_gmail", pageSize=50, startingAfter='GMAIL_A', prefix='gmail_fetch')),
     ("get_marketplace_integrations", "GET", "/v3/code/marketplace/integrations", None, None, lambda m: m.get_marketplace_integrations()),
     ("get_marketplace_integration", "GET", "/v3/code/marketplace/integrations/int_6Qp1dW2kRm8NsT4vYc0Hb", None, None, lambda m: m.get_marketplace_integration("int_6Qp1dW2kRm8NsT4vYc0Hb")),
     ("save_marketplace_integration", "POST", "/v3/code/marketplace/integrations", None, {'integration': {'listingViewId': 'ml_slack_v1', 'config': {'workspace': 'acme'}}, 'secrets': {'botToken': 'xoxb-test'}}, lambda m: m.save_marketplace_integration(integration={'listingViewId': 'ml_slack_v1', 'config': {'workspace': 'acme'}}, secrets={'botToken': 'xoxb-test'})),
@@ -366,9 +367,9 @@ def test_marketplace_listings_sends_kind_in_the_query() -> None:
 
 
 def test_marketplace_surface_size() -> None:
-    """32 marketplace routes in the gateway (Code.Marketplace.md §14; 24 = MCP tool catalog, 25–27 = connection access, 28 = OAuth sign-in start, 30 = OAuth sign-out; 29, the callback, is not in the metadata; 31 = categories, 32 = discover, campaign feat/composio). A new one changes this count."""
-    assert len(MARKETPLACE_CASES) == 32
-    assert len({case[0] for case in MARKETPLACE_CASES}) == 32
+    """33 marketplace routes in the gateway (Code.Marketplace.md §14; 24 = MCP tool catalog, 25–27 = connection access, 28 = OAuth sign-in start, 30 = OAuth sign-out; 29, the callback, is not in the metadata; 31 = categories, 32 = discover, campaign feat/composio; 33 = a listing's tools, paged). A new one changes this count."""
+    assert len(MARKETPLACE_CASES) == 33
+    assert len({case[0] for case in MARKETPLACE_CASES}) == 33
     client, _ = make_client()
     for name, *_ in MARKETPLACE_CASES:
         assert callable(getattr(client.hub.code, name)), name

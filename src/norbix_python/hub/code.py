@@ -185,6 +185,25 @@ class CodeModule:
             bearer_token=bearer_token,
         )
 
+    def get_marketplace_listing_tools(self, listing_view_id: str, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """GET /{version}/code/marketplace/listings/{ListingViewId}/tools
+
+        A listing's tools before any connection exists (a Composio listing's toolkit
+        tools or another listing's functions), sorted by key. Query: ``pageSize``
+        (1-100, default 25), ``startingAfter`` (the last key of the previous page),
+        ``prefix`` (key or name, any case). Returns ``tools``, ``total``, ``hasMore``.
+        """
+        return self._transport.send(
+            target="hub",
+            path="/{version}/code/marketplace/listings/{ListingViewId}/tools",
+            method="GET",
+            path_params={"ListingViewId": listing_view_id},
+            request=request,
+            scope="project",
+            timeout=timeout,
+            bearer_token=bearer_token,
+        )
+
     def get_marketplace_integrations(self, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
         """GET /{version}/code/marketplace/integrations"""
         return self._transport.send(
@@ -1290,6 +1309,25 @@ class AsyncCodeModule:
             path="/{version}/code/marketplace/listings/{ListingViewId}/functions/{FunctionKey}/tokens",
             method="GET",
             path_params={"ListingViewId": listing_view_id, "FunctionKey": function_key},
+            request=request,
+            scope="project",
+            timeout=timeout,
+            bearer_token=bearer_token,
+        )
+
+    async def get_marketplace_listing_tools(self, listing_view_id: str, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
+        """GET /{version}/code/marketplace/listings/{ListingViewId}/tools
+
+        A listing's tools before any connection exists (a Composio listing's toolkit
+        tools or another listing's functions), sorted by key. Query: ``pageSize``
+        (1-100, default 25), ``startingAfter`` (the last key of the previous page),
+        ``prefix`` (key or name, any case). Returns ``tools``, ``total``, ``hasMore``.
+        """
+        return await self._transport.send(
+            target="hub",
+            path="/{version}/code/marketplace/listings/{ListingViewId}/tools",
+            method="GET",
+            path_params={"ListingViewId": listing_view_id},
             request=request,
             scope="project",
             timeout=timeout,

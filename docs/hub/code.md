@@ -40,6 +40,7 @@ their secrets and token mappings, and the functions added on a connection
 | `get_marketplace_listings` | `GET` | `/{version}/code/marketplace/listings` | `project` | query: `categories`, `transports`, `sources` (`Norbix`, `Mcp`, `Composio`), `search`, `officialOnly`, `tags`, `kind` (`Connector` default, `Workflow`) |
 | `install_marketplace_workflow` | `POST` | `/{version}/code/marketplace/listings/{ListingViewId}/install-workflow` | `project` | Beta: saves a draft, nothing runs. path: `listing_view_id`; body: `references`, `name`, `executionIdentityId` |
 | `get_marketplace_listing_function_tokens` | `GET` | `/{version}/code/marketplace/listings/{ListingViewId}/functions/{FunctionKey}/tokens` | `project` | path: `listing_view_id`, `function_key` |
+| `get_marketplace_listing_tools` | `GET` | `/{version}/code/marketplace/listings/{ListingViewId}/tools` | `project` | path: `listing_view_id`; query: `pageSize` (1–100, default 25), `startingAfter` (last key of the previous page), `prefix`; returns `tools`, `total`, `hasMore` — works before any connection exists |
 | `get_marketplace_integrations` | `GET` | `/{version}/code/marketplace/integrations` | `project` | — |
 | `get_marketplace_integration` | `GET` | `/{version}/code/marketplace/integrations/{IntegrationViewId}` | `project` | path: `integration_view_id` |
 | `save_marketplace_integration` | `POST` | `/{version}/code/marketplace/integrations` | `project` | JSON body: `integration`, `secrets`; Composio listings: `composioApiKey` (write-only, never read back) or an existing Composio Code integration, `composioIntegrationName` |
@@ -93,6 +94,9 @@ norbix.hub.code.save_marketplace_integration(
     composioApiKey=key_from_env,          # write-only; or reuse an existing Composio integration
     composioIntegrationName="Composio",
 )
+# Before connecting: what the listing can run, one page at a time, by key.
+before = norbix.hub.code.get_marketplace_listing_tools("ml_composio_gmail_v1", prefix="GMAIL_FETCH", pageSize=50)
+# Next page while before["hasMore"]: startingAfter=before["tools"][-1]["key"].
 tools = norbix.hub.code.get_marketplace_function_catalog("int_…", pageSize=25, prefix="GMAIL_")
 ```
 
