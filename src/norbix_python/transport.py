@@ -5,6 +5,7 @@ import random
 import time
 from collections.abc import AsyncIterator, Callable, Iterable, Iterator
 from dataclasses import dataclass, field
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from typing import Any, Literal
 from urllib.parse import quote, urlencode
 
@@ -59,10 +60,19 @@ class TransportConfig:
     on_session_token: Callable[[str], None] | None = None
 
 
+def _no_cookies() -> CookieJar:
+    """A cookie jar that keeps nothing.
+
+    A sign-in answers with a session cookie. Kept, it made later calls without
+    a token run as the last person who signed in: also after ``logout()``.
+    """
+    return CookieJar(policy=DefaultCookiePolicy(allowed_domains=[]))
+
+
 class Transport:
     def __init__(self, cfg: TransportConfig, client: httpx.Client | None = None) -> None:
         self._cfg = cfg
-        self._client = client or httpx.Client(timeout=cfg.timeout)
+        self._client = client or httpx.Client(timeout=cfg.timeout, cookies=_no_cookies())
 
     def navigation_url(
         self,
@@ -280,7 +290,7 @@ class Transport:
 class AsyncTransport:
     def __init__(self, cfg: TransportConfig, client: httpx.AsyncClient | None = None) -> None:
         self._cfg = cfg
-        self._client = client or httpx.AsyncClient(timeout=cfg.timeout)
+        self._client = client or httpx.AsyncClient(timeout=cfg.timeout, cookies=_no_cookies())
 
     def navigation_url(
         self,
