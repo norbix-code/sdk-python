@@ -27,6 +27,7 @@ Access with `norbix.hub.files`.
 | `make_file_private` | `POST` | `/{version}/files/item/private` | `project` |
 | `make_folder_public` | `POST` | `/{version}/files/folder/public` | `project` |
 | `make_folder_private` | `POST` | `/{version}/files/folder/private` | `project` |
+| `update_files_max_upload_size` | `PATCH` | `/{version}/files/settings/max-upload-size` | `project` |
 
 ## What the parts are
 
@@ -37,6 +38,10 @@ Access with `norbix.hub.files`.
   one file by its path; `get_file_by_id(files_integration_id, id)` by its stable
   id — the id a record's file field stores and an expanded reference returns.
   Both answer `file`, `isPublic`, `publicUrl`.
+* `update_files_max_upload_size(maxUploadSizeMb=1024)` sets the biggest file the
+  project accepts, 1 to 5120 MB, for every environment. A bigger upload is
+  refused when it is committed. The current value is the project's
+  `maxUploadSizeMb`; none means 500.
 * `test_files_integration` checks the settings really work before you save them.
 
 Uploading and downloading file bytes is on the public API side — see

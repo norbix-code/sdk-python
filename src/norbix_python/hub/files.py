@@ -354,6 +354,31 @@ class FilesModule:
             bearer_token=bearer_token,
         )
 
+    def update_files_max_upload_size(
+        self,
+        *,
+        maxUploadSizeMb: int,
+        timeout: float | None = None,
+        bearer_token: str | None = None,
+        **request: Any,
+    ) -> Any:
+        """PATCH /{version}/files/settings/max-upload-size
+
+        Sets the biggest file the project accepts, for every environment. Body: `maxUploadSizeMb` (required, 1 to 5120).
+        A bigger upload is refused when it is committed (`CM-ERRORS-FILES-035`), and an import from a link stops at the limit.
+        The current value is `maxUploadSizeMb` on the project; none means 500. Answers an empty response.
+        """
+        return self._transport.send(
+            target="hub",
+            path="/{version}/files/settings/max-upload-size",
+            method="PATCH",
+            path_params={},
+            request={"maxUploadSizeMb": maxUploadSizeMb, **request},
+            scope="project",
+            timeout=timeout,
+            bearer_token=bearer_token,
+        )
+
 
 class AsyncFilesModule:
     def __init__(self, transport: AsyncTransport) -> None:
@@ -699,6 +724,31 @@ class AsyncFilesModule:
             method="POST",
             path_params={},
             request=request,
+            scope="project",
+            timeout=timeout,
+            bearer_token=bearer_token,
+        )
+
+    async def update_files_max_upload_size(
+        self,
+        *,
+        maxUploadSizeMb: int,
+        timeout: float | None = None,
+        bearer_token: str | None = None,
+        **request: Any,
+    ) -> Any:
+        """PATCH /{version}/files/settings/max-upload-size
+
+        Sets the biggest file the project accepts, for every environment. Body: `maxUploadSizeMb` (required, 1 to 5120).
+        A bigger upload is refused when it is committed (`CM-ERRORS-FILES-035`), and an import from a link stops at the limit.
+        The current value is `maxUploadSizeMb` on the project; none means 500. Answers an empty response.
+        """
+        return await self._transport.send(
+            target="hub",
+            path="/{version}/files/settings/max-upload-size",
+            method="PATCH",
+            path_params={},
+            request={"maxUploadSizeMb": maxUploadSizeMb, **request},
             scope="project",
             timeout=timeout,
             bearer_token=bearer_token,
