@@ -294,7 +294,7 @@ def handler(raw, _context):                       # AWS Lambda; Azure / Google p
 | `as_ai_usage()` | `payload`, `target_user_id` |
 | `payload()` | the caller's JSON on a manual invoke, or a scheduler task's static payload; `None` when there is none |
 | `config` | the developer's JSON bound at fire time; `None` when the action has none |
-| `client_options()` | the `Norbix` / `AsyncNorbix` keyword arguments: `project_id`, `account_id`, `env`, `region`, `bearer_token`, `base_url_hub`, `base_url_api` |
+| `client_options()` | the `Norbix` / `AsyncNorbix` keyword arguments: `project_id`, `account_id`, `env`, `region`, `bearer_token`, `base_url_hub`, `base_url_api`. `bearer_token` is always there ("" without a run-as token); the client never uses `NORBIX_API_KEY` or `NORBIX_BEARER_TOKEN` from the environment |
 | `raw` | the decoded envelope, for anything else |
 
 A view of a slot the event does not carry (a file event asked for a record

@@ -57,6 +57,10 @@ class TransportConfig:
     # Called with the new token after the client swapped its stored bearer
     # token for a ``norbix-session-token`` answer header, so the app can save it.
     on_session_token: Callable[[str], None] | None = None
+    # True: the API key never stands in for a missing bearer token. Set by a
+    # sign-out and for a function event's run-as client; cleared by
+    # ``_set_api_key``. Change it only through the helpers below.
+    key_blocked: bool = False
 
 
 class Transport:
@@ -124,7 +128,7 @@ class Transport:
         # per-call token the client does not hold).
         sent_stored_token: str | None = None
         if scope != "unauthenticated":
-            token = bearer_token or self._cfg.bearer_token or self._cfg.api_key
+            token = bearer_token or _credentials(self._cfg)
             if not token and scope != "optional":
                 raise NorbixError(
                     message="Not authenticated. Provide api_key / bearer_token or login first.",
@@ -342,7 +346,7 @@ class AsyncTransport:
         # per-call token the client does not hold).
         sent_stored_token: str | None = None
         if scope != "unauthenticated":
-            token = bearer_token or self._cfg.bearer_token or self._cfg.api_key
+            token = bearer_token or _credentials(self._cfg)
             if not token and scope != "optional":
                 raise NorbixError(
                     message="Not authenticated. Provide api_key / bearer_token or login first.",
@@ -490,6 +494,43 @@ class AsyncTransport:
                         yield frame
         except httpx.HTTPError as exc:
             raise NorbixError(message=str(exc), code="NORBIX_NETWORK_ERROR") from exc
+
+class _RunAsToken(str):
+    """The ``bearer_token`` of a function event's run-as client; "" when the event has none.
+
+    ``FunctionEvent.client_options()`` hands it out. A client built with it
+    never reads ``NORBIX_BEARER_TOKEN`` or uses an API key in its place.
+    """
+
+
+def _set_bearer_token(cfg: TransportConfig, token: str | None) -> None:
+    """Replace the stored bearer token (``None`` / "" clears it).
+
+    Clearing a token the client held is a sign-out: from then on the API key
+    is not used either (see ``_credentials``), until ``_set_api_key``.
+    """
+    if not token and cfg.bearer_token:
+        cfg.key_blocked = True
+    cfg.bearer_token = token
+
+
+def _set_api_key(cfg: TransportConfig, api_key: str | None) -> None:
+    """Replace the API key and allow it again after a sign-out."""
+    cfg.api_key = api_key
+    cfg.key_blocked = False
+
+
+def _credentials(cfg: TransportConfig) -> str | None:
+    """What a call sends when it has no token of its own: the stored bearer token, else the API key.
+
+    No key for a client that acts for a person whose token is gone (signed
+    out, or a function event without a run-as token): such a call must fail
+    as not signed in, never run with the server's key.
+    """
+    if cfg.bearer_token:
+        return cfg.bearer_token
+    return None if cfg.key_blocked else cfg.api_key
+
 
 def _take_session_token(
     cfg: TransportConfig, sent_stored_token: str | None, response: httpx.Response
@@ -705,7 +746,7 @@ def _stream_request(
         request=query or {},
     )
     headers = {"Accept": "text/event-stream", "Cache-Control": "no-cache", **cfg.default_headers}
-    token = bearer_token or cfg.bearer_token or cfg.api_key
+    token = bearer_token or _credentials(cfg)
     if not token:
         raise NorbixError(
             message="Not authenticated. Provide api_key / bearer_token or login first.",
