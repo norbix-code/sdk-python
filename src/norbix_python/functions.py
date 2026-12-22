@@ -16,6 +16,7 @@ import json
 from typing import Any
 
 from .errors import NorbixError
+from .transport import _RunAsToken
 
 #: The envelope version this helper reads.
 FUNCTION_EVENT_SPEC_VERSION = "1"
@@ -545,6 +546,11 @@ class FunctionEvent:
         token) and `base_url_hub` / `base_url_api` (the deployment the event came
         from). Keys without a value in the envelope are left out, so
         `Norbix(**event.client_options())` is enough.
+
+        `bearer_token` is always there: "" when the event has no run-as token.
+        A client made with it never uses `NORBIX_API_KEY` or
+        `NORBIX_BEARER_TOKEN` from the function's environment, so without a
+        run-as token its first call raises `NORBIX_NOT_AUTHENTICATED`.
         """
         context = self.context
         options: dict[str, Any] = {
@@ -552,11 +558,11 @@ class FunctionEvent:
             "account_id": context.account_id,
             "env": context.environment,
             "region": context.region,
-            "bearer_token": context.run_as.access_token,
+            "bearer_token": _RunAsToken(context.run_as.access_token or ""),
             "base_url_hub": context.hub_url,
             "base_url_api": context.api_url,
         }
-        return {key: value for key, value in options.items() if value}
+        return {key: value for key, value in options.items() if value or key == "bearer_token"}
 
 
 def parse_function_event(raw: str | bytes | bytearray | dict[str, Any]) -> FunctionEvent:

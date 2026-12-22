@@ -263,6 +263,11 @@ def handler(raw, _context):
     return {"ok": True}
 ```
 
+A client made from `client_options()` only ever uses the event's run-as token.
+It never uses `NORBIX_API_KEY` or `NORBIX_BEARER_TOKEN` from the function's
+environment: when the event has no run-as token, its calls raise
+`NORBIX_NOT_AUTHENTICATED`.
+
 From your backend: `norbix.hub.code.get_code_functions(integrationId=...)`,
 `get_code_function_qualifiers(...)`, `invoke_code_function(functionRef=..., payload=..., invocationType="Sync")`,
 `get_code_function_event_sample(source="database")` and
@@ -341,6 +346,16 @@ Both the sync and the async client follow the same rule.
 - JWT bearer: set `bearer_token`, `NORBIX_BEARER_TOKEN`, or call `norbix.login(...)`
 - If both are configured, bearer token wins
 - If neither is configured, SDK raises `NORBIX_NOT_AUTHENTICATED`
+- Signing a person out does not switch the client to the API key. After
+  `norbix.logout()`, or `set_bearer_token(None)` / `set_bearer_token("")` on a
+  client that holds a token (`AsyncNorbix` has no `logout()`, so use that), a
+  call that needs a sign-in raises `NORBIX_NOT_AUTHENTICATED` and sends
+  nothing, also when `api_key` or `NORBIX_API_KEY` is set, and
+  `is_authenticated()` is `False`. Open routes still go out, with no
+  `Authorization` header. To use a key again, call `set_api_key(...)`; a new
+  `login(...)` or `set_bearer_token(token)` works as before.
+- A client that never held a token is not changed: `logout()` on a key-only
+  client keeps the key working.
 
 API keys and JWTs are sent as `Authorization: Bearer ...` (document your backend expectations).
 

@@ -9,7 +9,15 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .api import ApiNamespace, AsyncApiNamespace
 from .hub import AsyncHubNamespace, HubNamespace
-from .transport import AsyncTransport, Transport, TransportConfig
+from .transport import (
+    AsyncTransport,
+    Transport,
+    TransportConfig,
+    _credentials,
+    _RunAsToken,
+    _set_api_key,
+    _set_bearer_token,
+)
 
 DEFAULT_BASE_URL_API = "https://api.norbix.ai"
 DEFAULT_BASE_URL_HUB = "https://hub.norbix.ai"
@@ -101,9 +109,17 @@ def _build_config(
             resolved_base_url_api = _compose_regional_url(DEFAULT_BASE_URL_API, resolved_region)
         if base_url_hub_is_default:
             resolved_base_url_hub = _compose_regional_url(DEFAULT_BASE_URL_HUB, resolved_region)
+    # A function event's run-as client (FunctionEvent.client_options()): only
+    # the run-as token, never NORBIX_BEARER_TOKEN, and never an API key.
+    run_as_only = isinstance(bearer_token, _RunAsToken)
+    resolved_bearer_token = (
+        str(bearer_token) or None
+        if run_as_only
+        else bearer_token or os.getenv("NORBIX_BEARER_TOKEN")
+    )
     return TransportConfig(
         api_key=api_key or os.getenv("NORBIX_API_KEY"),
-        bearer_token=bearer_token or os.getenv("NORBIX_BEARER_TOKEN"),
+        bearer_token=resolved_bearer_token,
         project_id=resolved_project_id,
         account_id=account_id or os.getenv("NORBIX_ACCOUNT_ID"),
         base_url_api=resolved_base_url_api,
@@ -120,6 +136,7 @@ def _build_config(
         base_url_hub_is_default=base_url_hub_is_default,
         default_headers=default_headers or {},
         on_session_token=on_session_token,
+        key_blocked=run_as_only,
     )
 
 
@@ -149,13 +166,22 @@ class _AuthMixin:
         return result if isinstance(result, dict) else {}
 
     def logout(self) -> None:
-        self._transport._cfg.bearer_token = None
+        """Clear the bearer token.
+
+        A client that held a person's token does not fall back to its API key
+        (``api_key`` or ``NORBIX_API_KEY``): the next call raises
+        ``NORBIX_NOT_AUTHENTICATED`` until ``login``, ``set_bearer_token`` or
+        ``set_api_key``. A client that never held a token is not changed.
+        """
+        _set_bearer_token(self._transport._cfg, None)
 
     def set_bearer_token(self, token: str | None) -> None:
-        self._transport._cfg.bearer_token = token
+        """Set the bearer token. ``None`` or "" on a client that holds one is a ``logout``."""
+        _set_bearer_token(self._transport._cfg, token)
 
     def set_api_key(self, api_key: str | None) -> None:
-        self._transport._cfg.api_key = api_key
+        """Set the API key. After a sign-out it is what makes the client use a key again."""
+        _set_api_key(self._transport._cfg, api_key)
 
     def set_scope(self, *, project_id: str, account_id: str | None = None) -> None:
         self._transport._cfg.project_id = project_id
@@ -205,7 +231,8 @@ class _AuthMixin:
         return self._transport._cfg.language
 
     def is_authenticated(self) -> bool:
-        return bool(self._transport._cfg.bearer_token or self._transport._cfg.api_key)
+        """Whether the next call would carry a bearer token or an API key."""
+        return bool(_credentials(self._transport._cfg))
 
 
 class Norbix(_AuthMixin):
@@ -473,10 +500,18 @@ class AsyncNorbix:
         return result if isinstance(result, dict) else {}
 
     def set_bearer_token(self, token: str | None) -> None:
-        self._transport._cfg.bearer_token = token
+        """Set the bearer token. ``None`` or "" on a client that holds one signs the person out.
+
+        A signed-out client does not fall back to its API key (``api_key`` or
+        ``NORBIX_API_KEY``): the next call raises ``NORBIX_NOT_AUTHENTICATED``
+        until ``login``, ``set_bearer_token`` or ``set_api_key``. A client that
+        never held a token is not changed.
+        """
+        _set_bearer_token(self._transport._cfg, token)
 
     def set_api_key(self, api_key: str | None) -> None:
-        self._transport._cfg.api_key = api_key
+        """Set the API key. After a sign-out it is what makes the client use a key again."""
+        _set_api_key(self._transport._cfg, api_key)
 
     def set_env(self, env: str | None) -> None:
         """Switch the project environment for subsequent requests (norbix-env header)."""
@@ -516,4 +551,5 @@ class AsyncNorbix:
         return self._transport._cfg.language
 
     def is_authenticated(self) -> bool:
-        return bool(self._transport._cfg.bearer_token or self._transport._cfg.api_key)
+        """Whether the next call would carry a bearer token or an API key."""
+        return bool(_credentials(self._transport._cfg))
