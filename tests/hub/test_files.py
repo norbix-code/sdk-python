@@ -30,6 +30,7 @@ def test_hub_files_module_surface() -> None:
     assert callable(module.save_files_integration)
     assert callable(module.set_files_integration_as_default)
     assert callable(module.test_files_integration)
+    assert callable(module.update_files_max_upload_size)
 
 
 def test_hub_files_test_files_integration_request_shape() -> None:
@@ -163,3 +164,12 @@ def test_hub_files_get_file_request_shape() -> None:
     assert transport.last_request['method'] == 'GET'
     assert transport.last_request is not None
     assert transport.last_request['url'].startswith('https://')
+
+
+def test_hub_files_update_files_max_upload_size_sends_the_limit() -> None:
+    client, transport = make_client(account_id=None)
+    client.hub.files.update_files_max_upload_size(maxUploadSizeMb=1024)
+    assert transport.last_request is not None
+    assert transport.last_request['method'] == 'PATCH'
+    assert urlparse(transport.last_request['url']).path == '/v3/files/settings/max-upload-size'
+    assert json.loads(transport.last_request['body']) == {"maxUploadSizeMb": 1024}
