@@ -14,7 +14,7 @@ from norbix_python import AsyncNorbix, Norbix
 """Every Hub route of matrix section 21 (Project settings), one case each:
 general info, brand, access, languages, environments (with the three
 ``hub.environments`` routes the Cloud Environments tab lists, creates and
-deletes through), admin portal, legal + expose switches, AI, termination,
+deletes through), admin portal, AI, termination,
 regions and billing. The public API-host routes are in
 ``tests/api/test_public.py``. Written in the settings coverage campaign
 (2026-11-18); the older tables of these routes assert the verb and the path
@@ -70,7 +70,6 @@ NEW_PROJECT = {
     "integration": NEW_ENV["integration"],
 }
 ASSISTANT = {"name": "Support", "systemPrompt": "Be brief.", "toolsets": ["own:records"], "memoryEnabled": False, "isDefault": True}
-LEGAL = {"termsMarkdown": "# Terms", "privacyMarkdown": "# Privacy"}
 
 # (name, verb, path, query, body, call) — call takes client.hub
 CASES: list[tuple[str, str, str, dict[str, list[str]] | None, dict[str, Any] | None, Callable[[Any], Any]]] = [
@@ -143,9 +142,6 @@ CASES: list[tuple[str, str, str, dict[str, list[str]] | None, dict[str, Any] | N
      lambda h: h.account.assign_admin_portal_service_user(PR, serviceUserId="su_1")),
     ("update_project_admin_url", "PATCH", f"{P}/settings/admin-url", None, {"url": "https://admin.example.com"},
      lambda h: h.account.update_project_admin_url(PR, url="https://admin.example.com")),
-    # Legal + expose switches.
-    ("update_project_legal_documents", "PATCH", f"{P}/settings/legal", None, LEGAL,
-     lambda h: h.account.update_project_legal_documents(PR, **LEGAL)),
     # AI settings tab.
     ("get_project_ai_settings", "GET", f"{P}/ai/settings", None, None, lambda h: h.account.get_project_ai_settings(PR)),
     ("update_project_ai_settings", "PUT", f"{P}/ai/settings", None,
@@ -224,8 +220,8 @@ def _assert_request(
 
 def test_project_settings_route_count() -> None:
     # General info 7 (health twice: period, filter + page) + brand 7 + access 1 + regions 1 + languages 3 + environments 9 + admin portal 3
-    # + legal 1 + AI 11 + termination 3 + billing 9.
-    assert len(CASES) == 7 + 7 + 1 + 1 + 3 + 9 + 3 + 1 + 11 + 3 + 9
+    # + AI 11 + termination 3 + billing 9.
+    assert len(CASES) == 7 + 7 + 1 + 1 + 3 + 9 + 3 + 11 + 3 + 9
     assert len(set(IDS)) == len(IDS)
 
 

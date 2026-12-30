@@ -19,8 +19,6 @@ from norbix_python import AsyncNorbix, Norbix
 CASES: list[tuple[str, tuple[str, ...], dict[str, Any], str, str, dict[str, Any] | None]] = [
     ("update_project_admin_url", ("pr_1",), {"url": "https://admin.example.com"}, "PATCH",
      "/account/projects/pr_1/settings/admin-url", {"url": "https://admin.example.com"}),
-    ("update_project_legal_documents", ("pr_1",), {"termsMarkdown": "# Terms", "privacyMarkdown": "# Privacy"}, "PATCH",
-     "/account/projects/pr_1/settings/legal", {"termsMarkdown": "# Terms", "privacyMarkdown": "# Privacy"}),
     ("get_admin_portal_structure", ("pr_1",), {}, "GET",
      "/account/projects/pr_1/admin-portal/structure", None),
     ("assign_admin_portal_service_user", ("pr_1",), {"serviceUserId": "su_1"}, "PUT",

@@ -8,13 +8,7 @@ the SDK sends no `Authorization` header even when the client has a token.
 | Method | Verb | Path | Scope |
 | --- | --- | --- | --- |
 | `get_public_project_config` | `GET` | `/{version}/public/projects/{ProjectId}/config` | `unauthenticated` |
-| `get_public_project_legal` | `GET` | `/{version}/public/projects/{ProjectId}/legal/{Kind}` | `unauthenticated` |
 | `get_public_project_brand_asset` | `GET` | `/{version}/public/projects/{ProjectId}/brand/{Kind}` | `unauthenticated` |
-
-`get_public_project_legal` takes `kind` = `"terms"` or `"privacy"` and gives
-back `{kind, title, body, available}` (Markdown in `body`). `available` is
-`False` until the project saves that document with
-`norbix.hub.account.update_project_legal_documents(project_id, ...)`.
 
 `get_public_project_brand_asset` takes `kind` = `"logo"` or `"icon"` and gives
 back the image `bytes` (the address `get_public_project_config` hands out as

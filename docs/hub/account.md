@@ -72,7 +72,6 @@ Sync and async clients behave the same. Tests:
 | `delete_project_ai_assistant` | `DELETE` | `/{version}/account/projects/{projectId}/ai/assistants/{assistantId}` | `project` |
 | `get_project_ai_usage` | `GET` | `/{version}/account/projects/{projectId}/ai/usage` | `project` |
 | `update_project_admin_url` | `PATCH` | `/{version}/account/projects/{projectId}/settings/admin-url` | `project` |
-| `update_project_legal_documents` | `PATCH` | `/{version}/account/projects/{projectId}/settings/legal` | `project` |
 | `get_admin_portal_structure` | `GET` | `/{version}/account/projects/{projectId}/admin-portal/structure` | `project` |
 | `assign_admin_portal_service_user` | `PUT` | `/{version}/account/projects/{projectId}/settings/admin-portal/service-user` | `project` |
 | `create_ai_service_user` | `POST` | `/{version}/account/ai/service-users` | `project` |
@@ -103,7 +102,7 @@ Sync and async clients behave the same. Tests:
 ## Project health, environments and AI plans
 
 Every project settings route above (the project, its settings, environments,
-admin portal, legal and expose switches, AI, termination and the billing
+admin portal, AI, termination and the billing
 routes) is tested with host, verb, exact path, query and body in
 `tests/hub/test_project_settings_routes.py`, sync and async.
 

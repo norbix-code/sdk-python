@@ -1,4 +1,4 @@
-"""api.public — the public project config and legal pages, served by the API host with no sign-in."""
+"""api.public — the public project config, served by the API host with no sign-in."""
 from __future__ import annotations
 
 import asyncio
@@ -9,7 +9,7 @@ import pytest
 
 from norbix_python import AsyncNorbix, Norbix, NorbixApi
 
-LEGAL = {"kind": "terms", "title": "Terms", "body": "# Terms", "available": True}
+CONFIG = {"displayName": "Shop"}
 
 
 @pytest.fixture
@@ -47,45 +47,22 @@ def test_public_project_config_goes_to_the_api_host_without_auth(bearer_token: s
 
 
 @pytest.mark.usefixtures("_no_env_credentials")
-def test_public_project_legal_puts_project_and_kind_in_the_path() -> None:
-    seen: list[httpx.Request] = []
-    client = NorbixApi(
-        project_id="test-project",
-        http_client=httpx.Client(transport=httpx.MockTransport(_capture(seen, LEGAL))),
-    )
-
-    result = client.public.get_public_project_legal("pr_1", "terms")
-
-    assert result == LEGAL
-    assert seen[0].method == "GET"
-    assert seen[0].url.host == "api.norbix.ai"
-    assert seen[0].url.query == b""
-    assert seen[0].url.path == "/v3/public/projects/pr_1/legal/terms"
-    assert "authorization" not in seen[0].headers
-    assert client.Public is client.public
-
-
-@pytest.mark.usefixtures("_no_env_credentials")
 def test_async_public_module_sends_the_same_requests() -> None:
     seen: list[httpx.Request] = []
 
     async def run() -> None:
         client = AsyncNorbix(
             project_id="test-project",
-            http_client=httpx.AsyncClient(transport=httpx.MockTransport(_capture(seen, LEGAL))),
+            http_client=httpx.AsyncClient(transport=httpx.MockTransport(_capture(seen, CONFIG))),
         )
         try:
             await client.api.public.get_public_project_config("pr_1")
-            await client.api.public.get_public_project_legal("pr_1", "privacy")
         finally:
             await client.aclose()
 
     asyncio.run(run())
 
-    assert [r.url.path for r in seen] == [
-        "/v3/public/projects/pr_1/config",
-        "/v3/public/projects/pr_1/legal/privacy",
-    ]
+    assert [r.url.path for r in seen] == ["/v3/public/projects/pr_1/config"]
     assert all("authorization" not in r.headers for r in seen)
 
 

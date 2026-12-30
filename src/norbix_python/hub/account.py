@@ -904,25 +904,6 @@ class AccountModule:
             bearer_token=bearer_token,
         )
 
-    def update_project_legal_documents(self, project_id: str, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
-        """PATCH /{version}/account/projects/{projectId}/settings/legal
-
-        Saves the project's Terms and Privacy Policy as Markdown.
-        Body: ``termsMarkdown``, ``privacyMarkdown``. Both are replaced on every call:
-        a field left out or empty clears that document.
-        Request DTO: UpdateProjectLegalDocuments.
-        """
-        return self._transport.send(
-            target="hub",
-            path="/{version}/account/projects/{projectId}/settings/legal",
-            method="PATCH",
-            path_params={"projectId": project_id},
-            request=request,
-            scope="project",
-            timeout=timeout,
-            bearer_token=bearer_token,
-        )
-
     def get_admin_portal_structure(self, project_id: str, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
         """GET /{version}/account/projects/{projectId}/admin-portal/structure
 
@@ -2331,25 +2312,6 @@ class AsyncAccountModule:
         return await self._transport.send(
             target="hub",
             path="/{version}/account/projects/{projectId}/settings/admin-url",
-            method="PATCH",
-            path_params={"projectId": project_id},
-            request=request,
-            scope="project",
-            timeout=timeout,
-            bearer_token=bearer_token,
-        )
-
-    async def update_project_legal_documents(self, project_id: str, *, timeout: float | None = None, bearer_token: str | None = None, **request: Any) -> Any:
-        """PATCH /{version}/account/projects/{projectId}/settings/legal
-
-        Saves the project's Terms and Privacy Policy as Markdown.
-        Body: ``termsMarkdown``, ``privacyMarkdown``. Both are replaced on every call:
-        a field left out or empty clears that document.
-        Request DTO: UpdateProjectLegalDocuments.
-        """
-        return await self._transport.send(
-            target="hub",
-            path="/{version}/account/projects/{projectId}/settings/legal",
             method="PATCH",
             path_params={"projectId": project_id},
             request=request,

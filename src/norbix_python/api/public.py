@@ -37,28 +37,6 @@ class PublicModule:
             timeout=timeout,
         )
 
-    def get_public_project_legal(self, project_id: str, kind: str, *, timeout: float | None = None, **request: Any) -> Any:
-        """GET /{version}/public/projects/{ProjectId}/legal/{Kind}
-
-        The project's public legal document: ``kind`` is ``"terms"`` or
-        ``"privacy"``. Gives back ``{kind, title, body, available}`` with the
-        Markdown in ``body``. ``available`` is ``False`` when the project has
-        not written that document, or does not exist — the answer does
-        not say which.
-
-        **No sign-in**, same as ``get_public_project_config``.
-        Request DTO: GetPublicProjectLegal.
-        """
-        return self._transport.send(
-            target="api",
-            path="/{version}/public/projects/{ProjectId}/legal/{Kind}",
-            method="GET",
-            path_params={"ProjectId": project_id, "Kind": kind},
-            request=request,
-            scope="unauthenticated",
-            timeout=timeout,
-        )
-
 
     def get_public_project_brand_asset(self, project_id: str, kind: str, *, timeout: float | None = None, **request: Any) -> Any:
         """GET /{version}/public/projects/{ProjectId}/brand/{Kind}
@@ -108,28 +86,6 @@ class AsyncPublicModule:
             path="/{version}/public/projects/{ProjectId}/config",
             method="GET",
             path_params={"ProjectId": project_id},
-            request=request,
-            scope="unauthenticated",
-            timeout=timeout,
-        )
-
-    async def get_public_project_legal(self, project_id: str, kind: str, *, timeout: float | None = None, **request: Any) -> Any:
-        """GET /{version}/public/projects/{ProjectId}/legal/{Kind}
-
-        The project's public legal document: ``kind`` is ``"terms"`` or
-        ``"privacy"``. Gives back ``{kind, title, body, available}`` with the
-        Markdown in ``body``. ``available`` is ``False`` when the project has
-        not written that document, or does not exist — the answer does
-        not say which.
-
-        **No sign-in**, same as ``get_public_project_config``.
-        Request DTO: GetPublicProjectLegal.
-        """
-        return await self._transport.send(
-            target="api",
-            path="/{version}/public/projects/{ProjectId}/legal/{Kind}",
-            method="GET",
-            path_params={"ProjectId": project_id, "Kind": kind},
             request=request,
             scope="unauthenticated",
             timeout=timeout,
