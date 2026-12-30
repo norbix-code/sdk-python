@@ -152,18 +152,16 @@ and `norbix.hub.ai` (`get_embedding_integrations`, `save_embedding_integration`,
 
 ## Project settings, public pages, MCP and AI service users
 
-Project owners manage the Admin Portal and legal pages on the Hub,
-`norbix.hub.account`: `update_project_admin_url`, `update_project_legal_documents`,
+Project owners manage the Admin Portal on the Hub,
+`norbix.hub.account`: `update_project_admin_url`,
 `get_admin_portal_structure`, `assign_admin_portal_service_user`. The public
 Admin Portal config always shows the brand, the sign-in methods and the
 password policy.
 
-Once a legal document is saved, anyone can read it — and the project's
-public config — from the API host with no sign-in, `norbix.api.public`:
+Anyone can read the project's public config from the API host with no
+sign-in, `norbix.api.public`:
 
 ```python
-norbix.hub.account.update_project_legal_documents("proj_123", termsMarkdown="# Terms", privacyMarkdown="# Privacy")
-norbix.api.public.get_public_project_legal("proj_123", "terms")  # {"kind", "title", "body", "available"}
 norbix.api.public.get_public_project_config("proj_123")
 ```
 
