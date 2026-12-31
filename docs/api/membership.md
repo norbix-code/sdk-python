@@ -41,6 +41,7 @@ Access with `norbix.api.membership`.
 | `link_identity` | `POST` | `/{version}/membership/auth/{UserId}/link-identity` | `project` |
 | `exchange_social_sign_in_code` | `POST` | `/{version}/membership/auth/social/{Provider}/exchange` | `unauthenticated` |
 | `sign_in_with_id_token` | `POST` | `/{version}/membership/auth/social/{Provider}/id-token` | `unauthenticated` |
+| `merge_social_sign_in` | `POST` | `/{version}/membership/auth/social/{Provider}/merge` | `unauthenticated` |
 | `social_sign_in_url` | — | builds `GET /{version}/membership/auth/social/{provider}?projectId=…` (a URL, not a call) | — |
 | `begin_social_sign_in` | — | `social_sign_in_url` with a fresh PKCE pair → `SocialSignInStart(url, code_verifier)` (no call) | — |
 | `complete_social_sign_in` | `POST` | reads the return URL; a sign-in code → `exchange_social_sign_in_code` | `unauthenticated` |
@@ -105,6 +106,7 @@ with one call. The code lasts 2 minutes and works once.
 `begin_social_sign_in` / `complete_social_sign_in` do the whole job with PKCE:
 
 ```python
+from dataclasses import asdict
 from flask import Flask, redirect, request, session
 from norbix_python import Norbix
 
@@ -124,6 +126,9 @@ def oauth_callback():
     result = norbix.api.membership.complete_social_sign_in(
         request.query_string.decode(), session.pop("norbix_pkce", None)
     )
+    if result.merge:                       # the merge step, below: ask for the password
+        session["norbix_merge"] = asdict(result.merge)   # provider, ticket, email, code_verifier
+        return redirect("/login/merge")
     if result.error:
         return redirect(f"/login?error={result.error}")
     # result.token: {"bearerToken", "userId", "displayName", "expiresAt", "meta"}
@@ -140,8 +145,10 @@ def oauth_callback():
   and gives a `SocialSignInResult` with exactly one of: `token` (signed in),
   `error` (no call made), or `link_code` (an `intent=link` return; no call made
   — finish it with `link_identity`, below). No code and no error is
-  `error == "no_code"`. A refused exchange raises `NorbixError` (codes below).
-  `AsyncNorbix` has the same pair (`await ...complete_social_sign_in(...)`).
+  `error == "no_code"`. `error == "merge_required"` with a ticket also sets
+  `merge` (the merge step, below). A refused exchange raises `NorbixError`
+  (codes below). `AsyncNorbix` has the same pair
+  (`await ...complete_social_sign_in(...)`).
 - `return_url` must be absolute `https` (`http` only on `localhost`) with its
   origin in the project's allowed origins (CORS), or exactly one of the
   project's **app return addresses** (Membership → App return addresses, e.g.
@@ -163,6 +170,84 @@ def oauth_callback():
 - The exchange sends no credentials, even when the client has a key or a JWT:
   the gateway refuses an old token on any route, and the exchange is how a
   user signs in again.
+
+### The merge step: the e-mail already has a password account
+
+A person signs up with e-mail + password in a project that does not verify
+e-mails, then presses "Continue with Google" with the same e-mail. Before, that
+was the `email_in_use` dead end; now the gateway answers **`merge_required`**
+with a short-lived ticket. The app asks for the existing account's password
+once and calls `merge_social_sign_in`; the e-mail is verified, the provider is
+linked, and the person is signed in with the exchange's answer.
+
+Where the answer shows up:
+
+- On the return page: `?error=merge_required&provider=google&ticket=…&email=o%2A%2A%2A%40example.com`.
+  `complete_social_sign_in` gives `result.error == "merge_required"` **and**
+  `result.merge` — a `SocialMergeRequired(provider, ticket, email, code_verifier)`.
+  `code_verifier` is the one you passed in, handed back so it is not lost with
+  the session value (the merge needs it when the start had a challenge).
+- From `sign_in_with_id_token` or `exchange_social_sign_in_code`: a `NorbixError`
+  (HTTP 409, `SOCIAL_MERGE_REQUIRED_ERROR_CODE` = `CM-ERRORS-MEMBERSHIP-068`).
+  `read_social_merge_required(err)` reads it into the same
+  `SocialMergeRequired` (plus `message` and `next_step`, the gateway's words), or
+  gives `None` when the error is something else.
+
+```python
+from flask import render_template
+from norbix_python import NorbixError, SocialMergeRequired, read_social_merge_required
+
+# The web way: the return page stopped at the merge step (see the Flask sample).
+@app.post("/login/merge")
+def login_merge():
+    kept = session.get("norbix_merge")            # from complete_social_sign_in
+    if kept is None:
+        return redirect("/login")                 # no merge in progress: start again
+    merge = SocialMergeRequired(**kept)
+    try:
+        token = norbix.api.membership.merge_social_sign_in(
+            merge.provider,
+            ticket=merge.ticket,
+            password=request.form["password"],    # the existing account's password
+            code_verifier=merge.code_verifier,    # the web start's PKCE verifier
+        )
+    except NorbixError as err:                    # wrong_password, ticket_invalid, … (below)
+        reason, attempts_left = err.context.get("Reason"), err.context.get("AttemptsLeft")
+        if reason != "wrong_password" or attempts_left == "0":
+            session.pop("norbix_merge", None)     # the ticket is spent: the sign-in starts again
+        return render_template("merge.html", email=merge.email, error=reason, attempts_left=attempts_left)
+    session.pop("norbix_merge", None)
+    session["norbix_token"] = token["bearerToken"]
+    return redirect("/")
+
+# The native way: the phone app's ID token stopped at the merge step.
+try:
+    token = norbix.api.membership.sign_in_with_id_token("google", id_token=body["idToken"], raw_nonce=body["rawNonce"])
+except NorbixError as err:
+    merge = read_social_merge_required(err)
+    if merge is None:
+        raise
+    # show merge.email (masked) and ask for the password, then (no verifier for a native sign-in):
+    token = norbix.api.membership.merge_social_sign_in(merge.provider, ticket=merge.ticket, password=password)
+```
+
+- `merge_social_sign_in(provider, *, ticket, password, code_verifier=None, mode=None)`
+  sends no credentials and answers like the exchange: `bearerToken`, `userId`,
+  `displayName`, `expiresAt`, `meta.credentialVersion`. `mode` is `token`
+  (default), `session` or `browserSession`, as on the exchange. Providers:
+  `google`, `apple`, `facebook`, `github`. `AsyncNorbix` has the same call.
+- The ticket lives a few minutes and allows 5 password tries; each try also
+  counts toward the account's own lockout.
+- Errors (`NorbixError`; every one carries `context["Reason"]` and
+  `context["NextStep"]`): `SOCIAL_MERGE_WRONG_PASSWORD_ERROR_CODE`
+  (`-069`, 401, an `AuthenticationError`) `wrong_password` with
+  `context["AttemptsLeft"]` (`"4"` … `"0"`; at `"0"` the ticket is spent);
+  `SOCIAL_MERGE_TICKET_INVALID_ERROR_CODE` (`-070`, 400) `ticket_invalid` —
+  unknown, used up, expired, another provider, or a wrong / missing
+  `code_verifier` (then the ticket is spent): start the sign-in again; `-054`
+  (400) `account_locked` / `user_blocked`; `-065` (400) bad `mode`.
+- An older gateway has no merge route (404) and keeps answering `email_in_use`;
+  a `merge_required` return without a ticket stays a plain `error`.
 
 ### The redirect URI to register at the provider
 
@@ -192,6 +277,7 @@ must also register that environment's URI.
 ### Errors
 
 On the return page (`error=`): `access_denied` (or another provider error),
+`merge_required` (with `ticket=` and `email=`: the merge step above),
 `email_in_use`, `invite_only`, `user_blocked`, `state_mismatch` (the return
 came back in another browser, or the cookie was lost),
 `return_url_not_allowed`, `provider_not_available`,
@@ -204,7 +290,10 @@ not a 43-character S256).
 
 From the exchange (`NorbixError`): `CM-ERRORS-MEMBERSHIP-051` (code used,
 expired or unknown), `-058` (PKCE: `context.Reason` `verifier_missing`,
-`verifier_wrong` or `challenge_missing`; the code is used up — start again).
+`verifier_wrong` or `challenge_missing`; the code is used up — start again),
+`-068` (409, `merge_required`: `read_social_merge_required(err)`). From the
+merge: `-069` (401, `wrong_password`, `context.AttemptsLeft`), `-070` (400,
+`ticket_invalid`).
 From the link: `-055` (409, the provider account belongs to another user),
 `-056` (403, not yourself).
 
@@ -253,7 +342,9 @@ result = norbix.api.membership.sign_in_with_id_token(
   or Services ID), expiry and nonce. No credentials are sent.
 - Errors (`NorbixError`): `CM-ERRORS-MEMBERSHIP-063` (token refused,
   `meta.Reason`), `-049` (provider not offered), `-054` (refused:
-  `email_in_use`, `invite_only`, …).
+  `email_in_use`, `invite_only`, …), `-068` (409, `merge_required`: the e-mail
+  has a password account that never verified it — `read_social_merge_required(err)`
+  gives the ticket, then `merge_social_sign_in`; the merge step above).
 - `AsyncNorbix`: `await norbix.api.membership.sign_in_with_id_token(...)`.
 
 An app that uses the browser way instead passes its app link as `return_url`

@@ -3,7 +3,12 @@ from __future__ import annotations
 from typing import Any
 
 from ..pkce import create_pkce_pair
-from ..social_sign_in import SocialSignInResult, SocialSignInStart, parse_social_sign_in_return
+from ..social_sign_in import (
+    SocialSignInResult,
+    SocialSignInStart,
+    merge_required_of_return,
+    parse_social_sign_in_return,
+)
 from ..transport import AsyncTransport, Transport
 
 
@@ -565,6 +570,57 @@ class MembershipModule:
             timeout=timeout,
         )
 
+    def merge_social_sign_in(
+        self,
+        provider: str,
+        *,
+        ticket: str,
+        password: str,
+        code_verifier: str | None = None,
+        mode: str | None = None,
+        timeout: float | None = None,
+    ) -> Any:
+        """POST /{version}/membership/auth/social/{Provider}/merge
+
+        The merge step of a social sign-in. A sign-in whose e-mail belongs to a
+        password account of this project that never verified it stops with
+        ``merge_required`` and a short-lived ``ticket`` (``result.merge`` from
+        ``complete_social_sign_in``; ``read_social_merge_required(err)`` on a
+        failed ``sign_in_with_id_token`` / exchange). Ask the person for that
+        account's ``password`` once and call this: the e-mail is verified, the
+        provider is linked, and the answer is the same as the exchange's —
+        ``bearerToken``, ``userId``, ``displayName``, ``expiresAt``,
+        ``meta.credentialVersion``. Sends no credentials.
+
+        ``provider``: google, apple, facebook or github. ``code_verifier``: the
+        PKCE verifier of a web start (required when the start had a challenge;
+        ``merge.code_verifier`` keeps it); leave it out for a native id-token
+        sign-in. ``mode``: ``token`` (default), ``session`` or
+        ``browserSession``, as on the exchange. Errors (``context.Reason`` and
+        ``context.NextStep`` on all): 401 CM-ERRORS-MEMBERSHIP-069
+        ``wrong_password`` with ``context.AttemptsLeft`` ("4" … "0"; 5 tries per
+        ticket, each also counts toward the account's lockout); 400 -070
+        ``ticket_invalid`` (unknown, used up, expired, another provider, or a
+        wrong / missing verifier — the ticket is spent: start the sign-in
+        again); 400 -054 ``account_locked`` / ``user_blocked``; 400 -065 bad
+        mode. An older gateway has no merge route (404) and still answers
+        ``email_in_use``.
+        """
+        request: dict[str, Any] = {"ticket": ticket, "password": password}
+        if code_verifier is not None:
+            request["codeVerifier"] = code_verifier
+        if mode is not None:
+            request["mode"] = mode
+        return self._transport.send(
+            target="api",
+            path="/{version}/membership/auth/social/{Provider}/merge",
+            method="POST",
+            path_params={"Provider": provider},
+            request=request,
+            scope="unauthenticated",
+            timeout=timeout,
+        )
+
     def social_sign_in_url(
         self, provider: str, *, return_url: str | None = None, code_challenge: str | None = None
     ) -> str:
@@ -627,11 +683,18 @@ class MembershipModule:
         ``provider`` is used only when the return names none. A refused
         exchange raises ``NorbixError`` (CM-ERRORS-MEMBERSHIP-051: code used,
         expired or unknown; -058: the verifier does not match).
+
+        The merge step: ``error=merge_required`` with a ``ticket`` →
+        ``result.error == "merge_required"`` and ``result.merge`` (provider,
+        ticket, masked e-mail and this ``code_verifier``, handed back so it is
+        not lost); ask for the password and call ``merge_social_sign_in``. No
+        call was made.
         """
         back = parse_social_sign_in_return(return_url_or_query)
         name = back.provider or provider or None
         if back.error is not None:
-            return SocialSignInResult(provider=name, error=back.error)
+            merge = merge_required_of_return(back, provider, code_verifier)
+            return SocialSignInResult(provider=name, error=back.error, merge=merge)
         if back.code is None:
             return SocialSignInResult(provider=name, error="no_code")
         if back.is_link:
@@ -1591,6 +1654,57 @@ class AsyncMembershipModule:
             timeout=timeout,
         )
 
+    async def merge_social_sign_in(
+        self,
+        provider: str,
+        *,
+        ticket: str,
+        password: str,
+        code_verifier: str | None = None,
+        mode: str | None = None,
+        timeout: float | None = None,
+    ) -> Any:
+        """POST /{version}/membership/auth/social/{Provider}/merge
+
+        The merge step of a social sign-in. A sign-in whose e-mail belongs to a
+        password account of this project that never verified it stops with
+        ``merge_required`` and a short-lived ``ticket`` (``result.merge`` from
+        ``complete_social_sign_in``; ``read_social_merge_required(err)`` on a
+        failed ``sign_in_with_id_token`` / exchange). Ask the person for that
+        account's ``password`` once and call this: the e-mail is verified, the
+        provider is linked, and the answer is the same as the exchange's —
+        ``bearerToken``, ``userId``, ``displayName``, ``expiresAt``,
+        ``meta.credentialVersion``. Sends no credentials.
+
+        ``provider``: google, apple, facebook or github. ``code_verifier``: the
+        PKCE verifier of a web start (required when the start had a challenge;
+        ``merge.code_verifier`` keeps it); leave it out for a native id-token
+        sign-in. ``mode``: ``token`` (default), ``session`` or
+        ``browserSession``, as on the exchange. Errors (``context.Reason`` and
+        ``context.NextStep`` on all): 401 CM-ERRORS-MEMBERSHIP-069
+        ``wrong_password`` with ``context.AttemptsLeft`` ("4" … "0"; 5 tries per
+        ticket, each also counts toward the account's lockout); 400 -070
+        ``ticket_invalid`` (unknown, used up, expired, another provider, or a
+        wrong / missing verifier — the ticket is spent: start the sign-in
+        again); 400 -054 ``account_locked`` / ``user_blocked``; 400 -065 bad
+        mode. An older gateway has no merge route (404) and still answers
+        ``email_in_use``.
+        """
+        request: dict[str, Any] = {"ticket": ticket, "password": password}
+        if code_verifier is not None:
+            request["codeVerifier"] = code_verifier
+        if mode is not None:
+            request["mode"] = mode
+        return await self._transport.send(
+            target="api",
+            path="/{version}/membership/auth/social/{Provider}/merge",
+            method="POST",
+            path_params={"Provider": provider},
+            request=request,
+            scope="unauthenticated",
+            timeout=timeout,
+        )
+
     def social_sign_in_url(
         self, provider: str, *, return_url: str | None = None, code_challenge: str | None = None
     ) -> str:
@@ -1653,11 +1767,18 @@ class AsyncMembershipModule:
         ``provider`` is used only when the return names none. A refused
         exchange raises ``NorbixError`` (CM-ERRORS-MEMBERSHIP-051: code used,
         expired or unknown; -058: the verifier does not match).
+
+        The merge step: ``error=merge_required`` with a ``ticket`` →
+        ``result.error == "merge_required"`` and ``result.merge`` (provider,
+        ticket, masked e-mail and this ``code_verifier``, handed back so it is
+        not lost); ask for the password and call ``merge_social_sign_in``. No
+        call was made.
         """
         back = parse_social_sign_in_return(return_url_or_query)
         name = back.provider or provider or None
         if back.error is not None:
-            return SocialSignInResult(provider=name, error=back.error)
+            merge = merge_required_of_return(back, provider, code_verifier)
+            return SocialSignInResult(provider=name, error=back.error, merge=merge)
         if back.code is None:
             return SocialSignInResult(provider=name, error="no_code")
         if back.is_link:

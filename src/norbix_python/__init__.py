@@ -30,10 +30,15 @@ from .project_host import (
     project_host_label,
 )
 from .social_sign_in import (
+    SOCIAL_MERGE_REQUIRED_ERROR_CODE,
+    SOCIAL_MERGE_TICKET_INVALID_ERROR_CODE,
+    SOCIAL_MERGE_WRONG_PASSWORD_ERROR_CODE,
+    SocialMergeRequired,
     SocialSignInResult,
     SocialSignInReturn,
     SocialSignInStart,
     parse_social_sign_in_return,
+    read_social_merge_required,
 )
 from .webhooks import (
     AsyncNorbixWebhookReceiver,
@@ -76,6 +81,10 @@ __all__ = [
     "SignInCodeError",
     "SignInCodeKind",
     "ReferenceDisplay",
+    "SOCIAL_MERGE_REQUIRED_ERROR_CODE",
+    "SOCIAL_MERGE_TICKET_INVALID_ERROR_CODE",
+    "SOCIAL_MERGE_WRONG_PASSWORD_ERROR_CODE",
+    "SocialMergeRequired",
     "SocialSignInResult",
     "SocialSignInReturn",
     "SocialSignInStart",
@@ -85,6 +94,7 @@ __all__ = [
     "parse_function_event",
     "parse_social_sign_in_return",
     "project_api_base_url",
+    "read_social_merge_required",
     "project_host_label",
     "step_output",
 ]
