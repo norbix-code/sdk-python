@@ -68,6 +68,7 @@ LINK = {"code": "link_code", "codeVerifier": VERIFIER}
 LINK_START = {"provider": "google", "returnUrl": "https://app.example.test/settings", "codeChallenge": CHALLENGE}
 EXCHANGE = {"code": "one_time", "codeVerifier": VERIFIER}
 ID_TOKEN = {"idToken": "h.p.s", "rawNonce": "n0nce", "givenName": "Ana", "familyName": "Berg"}
+MERGE = {"ticket": "tkt-1", "password": "pw", "codeVerifier": "v" * 43}
 TAG = {"subscribed": True}
 MAP_AUTH = {"authId": AUTH, "databaseIntegrationId": DB}
 SET_ROLES = {"roles": ["Editor", "User"]}
@@ -145,6 +146,8 @@ CASES: list[Case] = [
      lambda m: m.exchange_social_sign_in_code("google", **EXCHANGE)),
     ("sign_in_with_id_token", "POST", f"{A}/social/apple/id-token", None, ID_TOKEN,
      lambda m: m.sign_in_with_id_token("apple", id_token="h.p.s", raw_nonce="n0nce", given_name="Ana", family_name="Berg")),
+    ("merge_social_sign_in", "POST", f"{A}/social/google/merge", None, MERGE,
+     lambda m: m.merge_social_sign_in("google", ticket="tkt-1", password="pw", code_verifier="v" * 43)),
     ("set_contact_tag_subscription", "PUT", f"{U}/{CT}/marketing-state/Email/Marketing/tags/news", None, TAG,
      lambda m: m.set_contact_tag_subscription(CT, "Email", "Marketing", "news", **TAG)),
     ("map_auth_to_user", "POST", f"{U}/{USR}/map-auth", None, MAP_AUTH, lambda m: m.map_auth_to_user(USR, **MAP_AUTH)),
@@ -196,6 +199,7 @@ def _capture(seen: list[httpx.Request]) -> Callable[[httpx.Request], httpx.Respo
 NO_CREDENTIAL_PATHS = {
     "/v2/membership/auth/social/google/exchange",
     "/v2/membership/auth/social/apple/id-token",
+    "/v2/membership/auth/social/google/merge",
 }
 
 
@@ -221,8 +225,8 @@ def _assert_request(
 
 def test_api_membership_route_count() -> None:
     # Users list 7 + user new 10 + user edit 20 + passkey & user-auth 19 + social
-    # sign-in and link 3 (exchange, ID token, link start; link finish is in user edit).
-    assert len(CASES) == 7 + 10 + 20 + 19 + 3
+    # sign-in and link 4 (exchange, ID token, merge, link start; link finish is in user edit).
+    assert len(CASES) == 7 + 10 + 20 + 19 + 4
 
 
 @pytest.mark.parametrize("name, verb, path, query, body, call", CASES, ids=IDS)
